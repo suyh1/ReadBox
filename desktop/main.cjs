@@ -181,6 +181,10 @@ if (!primary) {
     checkCaller(event)
     return (await import('./webdav.mjs')).probeDirectory(config)
   })
+  ipcMain.handle('dav:marks', async (event, config, id, write) => {
+    checkCaller(event)
+    return (await import('./webdav.mjs')).requestMarks(config, id, write)
+  })
   ipcMain.handle('display:read', event => { checkCaller(event); return rendering() })
   ipcMain.handle('display:write', (event, enabled) => {
     checkCaller(event)

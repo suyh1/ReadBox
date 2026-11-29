@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { once } from 'node:events'
+import { chromium } from 'playwright-core'
+
+// Two independent browser profiles share only the fake DAV server and EPUB bytes.
+const files = new Map()
+let sequence = 0
+let collisions = 0
+let barrier
+let weakMarks = false
+const server = createServer(async (req, res) => {
+  if (!req.url.startsWith('/dav/')) {
+    const path = req.url === '/' ? 'index.html' : req.url.slice(1)
+    if (path !== 'index.html' && !/^assets\/[\w.-]+\.(css|js)$/.test(path)) return res.writeHead(404).end()
+    const data = await readFile(new URL('../dist/' + path, import.meta.url))
+    return res.writeHead(200, { 'Content-Type': path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html' }).end(data)
+  }
+  if (req.method === 'PROPFIND') return res.writeHead(207).end('<D:collection xmlns:D="DAV:"/>')
+  const file = files.get(req.url)
+  if (req.method === 'GET') {
+    if (!file) return res.writeHead(404).end()
+    const weak = weakMarks && req.url.endsWith('.marks.json')
+    return res.writeHead(200, { etag: weak ? 'W/' + file.etag : file.etag }).end(file.body)
+  }
+  if (req.method !== 'PUT') return res.writeHead(405).end()
+  let body = ''
+  for await (const chunk of req) body += chunk
+  if (barrier && req.url.endsWith('.marks.json')) {
+    const gate = barrier
+    if (++gate.waiting === 2) { barrier = undefined; gate.resolve() }
+    await gate.promise
+  }
+  const current = files.get(req.url)
+  if (current ? req.headers['if-match'] !== current.etag : req.headers['if-none-match'] !== '*') {
+    collisions++
+    return res.writeHead(412).end()
+  }
+  files.set(req.url, { etag: '"' + ++sequence + '"', body })
+  res.writeHead(201).end()
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const origin = 'http://127.0.0.1:' + server.address().port
+const browser = await chromium.launch({ channel: 'chrome' })
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const close = page => button(page, '关闭面板').click()
+const errors = []
+async function device() {
+  const context = await browser.newContext({ viewport: { width: 1120, height: 800 } })
+  const p = await context.newPage()
+  p.on('pageerror', e => errors.push(e.message))
+  p.setDefaultTimeout(10000)
+  await p.goto(origin)
+  await button(p, '开始阅读').click()
+  await p.frameLocator('iframe').getByText('窗边的一页', { exact: true }).waitFor()
+  return p
+}
+async function settings(p) {
+  await button(p, '阅读设置').click()
+  const details = p.locator('.preferences details')
+  if (await details.getAttribute('open') === null) await details.locator('summary').click()
+}
+async function configure(p) {
+  await settings(p)
+  assert.equal(await p.getByLabel('同步书签、划线和笔记').isChecked(), false)
+  await p.getByLabel('WebDAV 目录 URL').fill(origin + '/dav/')
+  await p.getByLabel('用户名', { exact: true }).fill('reader')
+  await p.getByLabel('应用密码', { exact: true }).fill('test')
+  await p.getByRole('radio', { name: '手动同步' }).check()
+  await p.getByLabel('同步书签、划线和笔记').check()
+  await button(p, '保存设置').click()
+  await p.getByText('同步设置已保存。').waitFor()
+  await close(p)
+}
+async function sync(p, message = /书摘已同步/) {
+  await settings(p)
+  await button(p, '立即同步').click()
+  await p.waitForFunction(() => [...document.querySelectorAll('.sync-actions button')].some(b => b.textContent.trim() === '立即同步' && !b.disabled))
+  await p.locator('.sync-status').filter({ hasText: message }).waitFor()
+  await close(p)
+}
+async function newNote(p, note) {
+  await p.frameLocator('iframe').locator('p').first().evaluate(el => {
+    const range = el.ownerDocument.createRange()
+    range.selectNodeContents(el)
+    const selection = el.ownerDocument.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  await button(p, '写笔记').click()
+  await p.getByLabel('我的笔记').fill(note)
+  await button(p, '保存笔记').click()
+  await p.locator('.reader-dialog[open]').waitFor({ state: 'hidden' })
+}
+async function noteAction(p, text, action, replacement) {
+  await button(p, '书摘').click()
+  const row = p.locator('.mark').filter({ has: p.getByText(text, { exact: true }) })
+  await button(row, action).click()
+  if (replacement) {
+    await p.getByLabel('我的笔记').fill(replacement)
+    await button(p, '保存笔记').click()
+    await p.locator('.reader-dialog[open]').waitFor({ state: 'hidden' })
+  } else {
+    if (action === '移除') await row.waitFor({ state: 'detached' })
+    else await p.getByText('此处有多个版本').first().waitFor({ state: 'hidden' })
+    await close(p)
+  }
+}
+const cloud = () => JSON.parse([...files.entries()].find(([key]) => key.endsWith('.marks.json'))[1].body)
+// Recreate two pre-sync installations with identical unversioned notes.
+async function installLegacyNote(page, copy) {
+  return page.evaluate(async imported => {
+    const opened = indexedDB.open('readbox-library')
+    await new Promise(resolve => { opened.onsuccess = resolve })
+    const db = opened.result
+    const tx = db.transaction('books', 'readwrite')
+    const books = tx.objectStore('books')
+    const request = books.getAll()
+    let mark
+    request.onsuccess = () => {
+      const book = request.result[0]
+      mark = imported || book.marks[0]
+      delete mark.revision
+      book.marks = [mark]
+      delete book.pendingMarks
+      delete book.removedRevisions
+      books.put(book)
+    }
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = reject })
+    db.close()
+    return mark
+  }, copy)
+}
+try {
+  const a = await device(), b = await device()
+  await button(a, '目录').click()
+  await button(a, '折角与余白').click()
+  await a.frameLocator('iframe').getByRole('heading', { name: '折角与余白' }).waitFor()
+  await newNote(a, '共同底稿')
+  await Promise.all([a,b].map(p => button(p, '书架').click()))
+  await installLegacyNote(b, await installLegacyNote(a))
+  await Promise.all([a,b].map(p => button(p, '接着读').click()))
+  await Promise.all([configure(a), configure(b)])
+  await sync(a)
+  await sync(b)
+  assert.equal(cloud().marks.length, 1)
+  assert.match(cloud().marks[0].revision, /^[0-9a-f]{64}$/)
+  await Promise.all([noteAction(a, '共同底稿', '编辑笔记', '甲端修改'), noteAction(b, '共同底稿', '编辑笔记', '乙端修改')])
+  weakMarks = true
+  await sync(a, /强 ETag/)
+  assert.equal(cloud().marks[0].note, '共同底稿')
+  weakMarks = false
+  barrier = { ...Promise.withResolvers(), waiting: 0 }
+  await Promise.all([sync(a), sync(b)])
+  assert.ok(collisions >= 1)
+  assert.deepEqual(cloud().marks.map(m => m.note).sort(), ['乙端修改','甲端修改'])
+  await sync(a)
+  await noteAction(a, '甲端修改', '采用此版')
+  await sync(a)
+  await sync(b)
+  assert.deepEqual(cloud().marks.map(m => m.note), ['甲端修改'])
+
+  await a.context().setOffline(true)
+  await noteAction(a, '甲端修改', '移除')
+  await sync(a, /无法连接/)
+  await noteAction(b, '甲端修改', '编辑笔记', '跨书验收 · 离线编辑')
+  await sync(b)
+  await a.context().setOffline(false)
+  await sync(a)
+  assert.equal(cloud().marks[0].note, '跨书验收 · 离线编辑')
+
+  // Leave the book somewhere else. A global result must override its saved position.
+  await button(a, '目录').click()
+  await button(a, '窗边的一页').click()
+  await a.frameLocator('iframe').getByRole('heading', { name: '窗边的一页' }).waitFor()
+  await button(a, '书架').click()
+  await a.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/spreads.epub', import.meta.url)))
+  await newNote(a, '跨书验收 · 第二本')
+  await button(a, '书架').click()
+  await button(a, '全库书摘').click()
+  await a.getByLabel('搜索全库书摘').fill('跨书验收')
+  assert.equal(await a.locator('.library-mark').count(), 2)
+  await a.locator('.library-mark').filter({ hasText: '离线编辑' }).click()
+  await a.frameLocator('iframe').getByRole('heading', { name: '折角与余白' }).waitFor()
+
+  await button(a, '固定侧栏').click()
+  const side = a.getByRole('complementary', { name: '常驻侧栏' })
+  await button(side, '窗边的一页').click()
+  await a.frameLocator('iframe').getByRole('heading', { name: '窗边的一页' }).waitFor()
+  await button(side, '书摘').click()
+  await button(side, '回到原文').click()
+  await a.frameLocator('iframe').getByRole('heading', { name: '折角与余白' }).waitFor()
+  await a.setViewportSize({ width: 700, height: 800 })
+  await side.waitFor({ state: 'hidden' })
+  await a.setViewportSize({ width: 1120, height: 800 })
+  await side.waitFor()
+  await button(a, '专注阅读').click()
+  await side.waitFor({ state: 'hidden' })
+  await button(a, '退出专注').click()
+  await side.waitFor()
+  await button(a, '书架').click()
+  await a.locator('.library-mark').filter({ hasText: '离线编辑' }).click()
+  await side.locator('.mark').getByText('跨书验收 · 离线编辑').waitFor()
+  await button(a, '收起常驻侧栏').click()
+
+  await noteAction(a, '跨书验收 · 离线编辑', '移除')
+  await sync(a)
+  await sync(b) // unchanged stale revision cannot resurrect a deleted note
+  await button(b, '书摘').click()
+  await b.getByText(/还没有书摘/).waitFor()
+  assert.equal(cloud().marks.length, 0)
+  await close(b)
+  await newNote(b, '双方准备删除的笔记')
+  await sync(b)
+  await sync(a)
+  await Promise.all([a, b].map(p => noteAction(p, '双方准备删除的笔记', '移除')))
+  await sync(a)
+  const before = sequence
+  await sync(b)
+  assert.equal(sequence, before)
+  assert.equal(cloud().marks.length, 0)
+  assert.deepEqual(errors, [])
+  console.log('双设备条件写入、编辑冲突择版、离线删除与编辑、旧副本合并、跨书定位和常驻侧栏通过')
+} finally {
+  barrier?.resolve()
+  await browser.close()
+  server.closeAllConnections()
+  server.close()
+}

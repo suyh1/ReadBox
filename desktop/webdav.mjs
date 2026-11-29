@@ -19,13 +19,13 @@ function davRequest(config) {
   })
 }
 
-async function readBody(response) {
+async function readBody(response, limit = 65536) {
   const decoder = new TextDecoder()
   let text = ''
   let bytes = 0
   for await (const chunk of response.body) {
     bytes += chunk.length
-    if (bytes > 65536) throw new Error('WebDAV 响应过大，请检查目录地址。')
+    if (bytes > limit) throw new Error('WebDAV 响应过大，请检查同步文件。')
     text += decoder.decode(chunk, { stream: true })
   }
   return text + decoder.decode()
@@ -88,16 +88,24 @@ async function ensureDirectory(request, directory) {
   return 200
 }
 
-export async function requestProgress(config, id, write) {
+export function requestProgress(config, id, write) {
+  return requestRecord(config, id, '.json', write, write?.position, 65536)
+}
+
+export function requestMarks(config, id, write) {
+  return requestRecord(config, id, '.marks.json', write, write?.document, 8 * 1024 * 1024)
+}
+
+async function requestRecord(config, id, suffix, write, data, limit) {
   if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('无效的书籍标识')
   const directory = new URL('ReadBox/', normalizeDirectory(config.url))
-  const url = new URL(id + '.json', directory)
+  const url = new URL(id + suffix, directory)
   const request = davRequest(config)
   const empty = status => ({ status, body: '', etag: null, modified: null })
   if (!write) {
     const response = await request(url, 'GET')
     if (response.ok) return {
-      status: response.status, body: await readBody(response),
+      status: response.status, body: await readBody(response, limit),
       etag: response.headers.get('etag'), modified: response.headers.get('last-modified'),
     }
     await response.body?.cancel()
@@ -116,8 +124,10 @@ export async function requestProgress(config, id, write) {
 
   // A missing parent can produce 409 on PUT. Prepare it and retry the same
   // conditional write once, preserving protection against concurrent updates.
+  const body = JSON.stringify(data)
+  if (new TextEncoder().encode(body).length > limit) throw new Error('WebDAV 同步文件过大。')
   const put = async () => {
-    const response = await request(url, 'PUT', headers, JSON.stringify(write.position))
+    const response = await request(url, 'PUT', headers, body)
     await response.body?.cancel()
     return response.status
   }

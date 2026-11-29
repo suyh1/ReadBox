@@ -5,6 +5,7 @@ export interface DavConfig {
   auto: boolean
   rule: 'interval' | 'leave' | 'both'
   intervalSeconds: number
+  syncMarks?: boolean
 }
 export interface Position {
   id: string
@@ -20,6 +21,10 @@ export interface ProgressWrite {
 }
 export function normalizeDirectory(address: string): string
 export function probeDirectory(config: DavConfig): Promise<number>
+export function requestMarks(config: DavConfig, id: string, write?: {
+  document: unknown
+  etag: string | null
+}): ReturnType<typeof requestProgress>
 export function requestProgress(config: DavConfig, id: string, write?: ProgressWrite): Promise<{
   status: number
   body: string

@@ -82,7 +82,12 @@ async function save(clear = false) {
       </div>
     </fieldset>
     <fieldset :disabled="saving || testing">
-      <legend>进度上传</legend>
+      <legend>同步内容</legend>
+      <label class="marks-opt-in"><input v-model="form.syncMarks" type="checkbox" />同步书签、划线和笔记</label>
+      <small>启用后，两端的书摘将合并到此 WebDAV 目录。并发编辑保留各版，删除后仍保留另一端同时写下的新版。</small>
+    </fieldset>
+    <fieldset :disabled="saving || testing">
+      <legend>上传规则</legend>
       <fieldset class="sync-choice">
         <legend>上传方式</legend>
         <div class="sync-segments">
@@ -106,7 +111,7 @@ async function save(clear = false) {
           <input v-model.number="form.intervalSeconds" type="number" required min="1" max="3600" step="1" />
         </label>
       </template>
-      <small>{{ !form.auto ? '翻页后，点「立即同步」上传待同步进度。' : form.rule === 'leave' ? '返回书房时上传待同步进度。' : '有进度变更时按间隔上传，连续翻页只上传最新位置。' }}</small>
+      <small>{{ !form.auto ? '点「立即同步」处理本机书库的变更。' : form.rule === 'leave' ? '返回书房时同步变更。' : '有变更时按间隔同步，连续翻页只上传最新位置。' }}</small>
     </fieldset>
     <div class="sync-actions">
       <button :class="{ primary: changed }" :disabled="busy || !changed">保存设置</button>

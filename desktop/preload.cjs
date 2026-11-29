@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('readbox', {
   saveDavSettings: config => ipcRenderer.invoke('dav:save', config),
   probeDirectory: config => ipcRenderer.invoke('dav:probe', config),
   requestProgress: (config, id, write) => ipcRenderer.invoke('dav:request', config, id, write),
+  requestMarks: (config, id, write) => ipcRenderer.invoke('dav:marks', config, id, write),
   rendering: () => ipcRenderer.invoke('display:read'),
   setHardwareAcceleration: enabled => ipcRenderer.invoke('display:write', enabled),
 })

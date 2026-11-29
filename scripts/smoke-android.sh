@@ -119,3 +119,10 @@ adb shell am start -W -n "$app/io.github.suyh1.readbox.MainActivity"
 wait_control '1 条书摘'
 wait_control '接着读' tap
 wait_control '清晨，光从窗框的左侧落下来'
+adb shell input keyevent KEYCODE_BACK
+wait_control '书架' tap
+wait_control '全库书摘' tap
+wait_control '书签' tap
+wait_control '清晨，光从窗框的左侧落下来'
+adb shell input keyevent KEYCODE_BACK
+wait_control '搜索全库书摘'

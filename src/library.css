@@ -130,6 +130,14 @@
 .feature-placeholder i { width: 46%; height: 14px; border-radius: 4px; background: var(--line); }
 .collection { scroll-margin-top: 80px; }
 .collection h2 { font-size: 1.55rem; }
+.collection-view { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-top: 14px; }
+.collection-view button { background: transparent; border: 0; border-radius: 0; border-bottom: 2px solid transparent; }
+.collection-view button[aria-pressed='true'] { background: transparent; border-bottom-color: var(--accent); }
+.library-marks { margin-top: 14px; }
+.library-marks input { width: min(100%, 32rem); }
+.marks-count { margin-block: 12px; color: var(--muted); font-size: .85rem; }
+.library-mark { display: grid; justify-content: stretch; text-align: start; gap: 6px; padding: 14px 6px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; width: 100%; overflow-wrap: anywhere; }
+.library-mark span, .library-mark strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .collection h2 small { margin-left: 8px; font: 400 .82rem system-ui; }
 .collection-controls { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; width: min(100%, 22rem); }
 .search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); background: var(--panel); }

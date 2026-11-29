@@ -38,7 +38,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(req.url.endsWith('/ReadBox/') ? 409 : 201)
     }
   }
-  else if (!/^\/dav\/books\/ReadBox\/[a-f0-9]{64}\.json$/.test(req.url)) res.writeHead(400)
+  else if (!/^\/dav\/books\/ReadBox\/[a-f0-9]{64}(?:\.marks)?\.json$/.test(req.url)) res.writeHead(400)
   else if (req.method === 'GET' && file) { res.writeHead(200, { etag: file.etag }); res.end(file.json); return }
   else if (req.method === 'GET') res.writeHead(collections.has('/dav/books/ReadBox/') ? 404 : 409,
     { 'Last-Modified': new Date().toUTCString() })
@@ -92,11 +92,23 @@ async function launch(extraArgs, verify, dataDir = profile) {
   })
   try {
     const page = await app.firstWindow()
+    page.on('pageerror', error => console.error('页面异常', error.message))
     await page.locator('#ready').waitFor()
     await page.getByRole("button", { name: "桌面设置" }).click()
     const toggle = page.getByRole('switch', { name: '启用硬件加速' })
     await toggle.waitFor()
-    await verify(page, toggle, app)
+    try {
+      await verify(page, toggle, app)
+    } catch (error) {
+      console.error('窗口状态', await app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows()[0]
+        return { focused: win.isFocused(), minimized: win.isMinimized(), visible: win.isVisible() }
+      }), await page.evaluate(() => ({
+        hidden: document.hidden, focus: document.hasFocus(), info: document.querySelector('.page-info')?.textContent,
+        time: document.querySelector('.time-stats')?.textContent, message: document.querySelector('.reader-status')?.textContent,
+      })))
+      throw error
+    }
   } finally {
     await app.close()
   }
@@ -127,7 +139,7 @@ try {
     await toggle.uncheck()
     await page.getByText('设置已保存，下次启动时生效。').waitFor()
   })
-  await launch([], async (page) => {
+  await launch([], async (page, _toggle, app) => {
     const button = name => page.getByRole('button', { name, exact: true })
     await button('关闭').click()
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
@@ -198,6 +210,7 @@ try {
     assert.equal(await page.locator('.mark').count(), 2)
     await button('关闭面板').click()
     await button('阅读时长').click()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus())
     await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('.time-stats dd')?.textContent || ''))
     await button('关闭面板').click()
     await button('书架').click()
@@ -251,7 +264,8 @@ try {
     await button('接着读').click()
     await frame.getByRole('heading', { name: '折角与余白' }).waitFor()
     await button('阅读时长').click()
-    await page.waitForFunction(() => document.querySelector('.time-stats dd')?.textContent !== '0 秒')
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus())
+    await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('.time-stats dd')?.textContent || ''))
     await button('关闭面板').click()
     await page.setViewportSize({ width: 320, height: 640 })
     await page.waitForFunction(() => {
@@ -321,6 +335,11 @@ try {
     await page.keyboard.press('ArrowLeft')
     await expectPages([1, 2])
     await page.keyboard.press('PageDown')
+    await expectPages([3, 4])
+    await button('固定侧栏').click()
+    await page.getByRole('complementary', { name: '常驻侧栏' }).waitFor()
+    await expectPages([3])
+    await button('收起常驻侧栏').click()
     await expectPages([3, 4])
     // Manual sync has no remote record yet. Reopen at the saved local spread.
     await button('书架').click()
@@ -419,6 +438,18 @@ try {
     await page.getByRole('button', { name: '进度同步', exact: true }).click()
     await page.getByText('已上传 1 本书的阅读进度。').waitFor()
     assert.equal(writes, before + 3)
+    await page.getByLabel('同步书签、划线和笔记').check()
+    await button('保存设置').click()
+    await button('关闭').click()
+    await button('接着读').click()
+    await button('加书签').click()
+    await button('已加书签').waitFor()
+    await button('书架').click()
+    await button('进度同步').click()
+    await page.getByText(/书摘已同步/).waitFor()
+    const notes = [...documents.entries()].filter(([key]) => key.endsWith('.marks.json'))
+    assert.equal(notes.length, 1)
+    assert.equal(JSON.parse(notes[0][1].json).marks[0].kind, 'bookmark')
   }, secondProfile)
   console.log('老板键、阅读计时、分页、批注、WebDAV 增量同步和跨设备续读检查通过')
 } finally {

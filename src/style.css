@@ -655,3 +655,15 @@ dialog button + button {
   font-size: .92rem; font-weight: 600;
 }
 .shortcut-input { flex: 1; }
+.sync-settings .marks-opt-in { display: flex; align-items: center; gap: 8px; }
+.marks-opt-in input[type=checkbox] { width: 18px; min-height: 18px; margin: 0; accent-color: var(--accent); }
+.reader.docked { grid-template-columns: minmax(0,1fr) clamp(260px, 26vw, 360px); }
+.docked .reader-bar, .docked .reader-footer { grid-column: 1 / -1; }
+.docked .reading-area { grid-column: 1; grid-row: 2; width: 100%; }
+.docked .reader-footer { grid-row: 3; }
+.reader-sidebar { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-height: 0; min-width: 0; text-align: start;
+  background: var(--panel); color: var(--ink); border-left: 1px solid var(--line); }
+.dock-tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.dock-tabs button { flex: 1; border: 0; }
+.reader-sidebar-body { padding: 12px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.reader-sidebar-body .toc-list { margin-top: 0; }

@@ -1,10 +1,11 @@
 import { ref, shallowRef } from 'vue'
-import { normalizeDirectory, probeDirectory, requestProgress, type DavConfig, type Position } from '../../desktop/webdav.mjs'
+import { normalizeDirectory, probeDirectory, requestMarks, requestProgress, type DavConfig, type Position } from '../../desktop/webdav.mjs'
+import { commitMarks, decodeMarks, markState, mergeMarks, sameMarks, versionedBook } from './marks'
 import { listBooks, updateBook } from './library'
 
 const storageKey = 'readbox-webdav'
 export const defaultConfig: DavConfig = {
-  url: 'https://dav.jianguoyun.com/dav/', username: '', password: '', auto: true, rule: 'both', intervalSeconds: 3,
+  url: 'https://dav.jianguoyun.com/dav/', username: '', password: '', auto: true, rule: 'both', intervalSeconds: 3, syncMarks: false,
 }
 export const davConfig = shallowRef<DavConfig | null>(null)
 export const syncMessage = ref('')
@@ -12,6 +13,7 @@ export const syncing = ref(false)
 const desktop = window.readbox
 let timer: number | undefined
 let running: Promise<void> | undefined
+let scanMarks = true
 
 const configReady = (async () => {
   try {
@@ -48,6 +50,7 @@ export async function saveConfig(input: DavConfig | null) {
   else if (value) localStorage.setItem(storageKey, JSON.stringify(value))
   else localStorage.removeItem(storageKey)
   davConfig.value = value
+  scanMarks = true
   clearTimeout(timer)
   timer = undefined
   syncMessage.value = value ? '同步设置已保存。' : '已清除本机同步配置。'
@@ -107,32 +110,82 @@ export async function openingPosition(id: string, pending?: Position) {
   return remote
 }
 
+const marksRequest = desktop?.requestMarks ?? requestMarks
+async function exchangeMarks(config: DavConfig, id: string, upload: boolean) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const response = await marksRequest(config, id)
+    if (davConfig.value !== config) return
+    if (response.status !== 404) checkResponse(response.status)
+    const remote = response.status === 404 ? { marks: [], removed: [] } : decodeMarks(response.body, id)
+    const local = await versionedBook(id)
+    if (!local || davConfig.value !== config) return
+    const merged = mergeMarks(markState(local), remote)
+    let confirmed = remote
+    if (upload && !sameMarks(merged, remote)) {
+      const etag = response.etag
+      if (response.status !== 404 && (!etag || !/^"[^"]*"$/.test(etag))) {
+        throw new Error('服务器未提供书摘的强 ETag，无法安全更新。')
+      }
+      const result = await marksRequest(config, id, { document: { version: 1, id, ...merged }, etag })
+      if (result.status === 412) continue
+      checkResponse(result.status)
+      confirmed = merged
+    }
+    const pending = !sameMarks(merged, confirmed)
+    if (!sameMarks(markState(local), merged) || !!local.pendingMarks !== pending) {
+      await commitMarks(id, merged, confirmed, () => davConfig.value === config)
+    }
+    if (pending && !upload) scheduleUpload()
+    return
+  }
+  throw new Error('另一台设备正在更新书摘，本机变更已保留，请稍后同步。')
+}
+
+export async function openingMarks(id: string) {
+  await configReady
+  const config = davConfig.value
+  if (config?.syncMarks) await exchangeMarks(config, id, false)
+}
+
 async function uploadPending(config: DavConfig, manual: boolean) {
   let count = 0
   const failures: string[] = []
   const books = await listBooks()
-  if (!manual && !books.some(book => book.pendingPosition)) return
+  const allMarks = manual || scanMarks
+  let checkedMarks = false
   for (const book of books) {
     if (davConfig.value !== config) return
-    if (!book.pendingPosition) continue
-    try {
-      if (await uploadPosition(config, book.pendingPosition)) count++
-    } catch (error) {
-      failures.push(book.title + ' · ' + syncError(error))
+    if (book.pendingPosition) {
+      try {
+        if (await uploadPosition(config, book.pendingPosition)) count++
+      } catch (error) {
+        failures.push(book.title + ' · ' + syncError(error))
+      }
+    }
+    if (config.syncMarks && (allMarks || book.pendingMarks)) {
+      try {
+        await exchangeMarks(config, book.id, true)
+        checkedMarks = true
+      } catch (error) {
+        failures.push(book.title + ' · ' + syncError(error))
+      }
     }
   }
   if (davConfig.value !== config) return
   if (failures.length) throw new Error(failures.join('；'))
+  scanMarks = false
+  if (!manual && !count && !checkedMarks && !books.some(book => book.pendingPosition)) return
   syncMessage.value = count ? '已上传 ' + count + ' 本书的阅读进度。' : '阅读进度已是最新。'
+  if (checkedMarks) syncMessage.value += '书摘已同步。'
 }
 
 export function syncError(error: unknown) {
-  return error instanceof Error && /WebDAV|进度|服务器|设备|请输入/.test(error.message)
+  return error instanceof Error && /WebDAV|进度|书摘|服务器|设备|请输入/.test(error.message)
     ? error.message : '无法连接 WebDAV，请检查网络和目录地址。'
 }
 
 export function syncNow(manual = true): Promise<void> {
-  if (running) return running
+  if (running) return manual ? running.then(() => syncNow(true)) : running
   const config = davConfig.value
   if (!config) return Promise.resolve()
   syncing.value = true
@@ -163,4 +216,4 @@ export function scheduleUpload(trigger: 'interval' | 'leave' = 'interval') {
   queueUpload(config, trigger === 'leave' ? 0 : config.intervalSeconds * 1000)
 }
 void configReady.then(() => scheduleUpload())
-window.addEventListener('online', () => scheduleUpload())
+window.addEventListener('online', () => { scanMarks = true; scheduleUpload() })

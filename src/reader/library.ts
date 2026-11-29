@@ -1,6 +1,7 @@
 import type { Position } from '../../desktop/webdav.mjs'
 
 export interface Mark {
+  revision?: string
   kind: 'bookmark' | 'highlight'
   cfi: string
   chapter: string
@@ -23,6 +24,8 @@ export interface ShelfBook {
   readingMs?: number
   pendingPosition?: Position
   marks: Mark[]
+  removedRevisions?: string[]
+  pendingMarks?: boolean
 }
 
 export function readingState(book: ShelfBook) {
@@ -91,6 +94,10 @@ export async function hasBook(id: string) {
 
 export async function listBooks(): Promise<ShelfBook[]> {
   return result((await db()).transaction('books').objectStore('books').getAll())
+}
+
+export async function getBook(id: string): Promise<ShelfBook | undefined> {
+  return result((await db()).transaction('books').objectStore('books').get(id))
 }
 
 export interface ReadingDay {

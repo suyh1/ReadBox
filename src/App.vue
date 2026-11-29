@@ -22,6 +22,8 @@ import SyncSettings from './components/SyncSettings.vue'
 import Reader from './components/Reader.vue'
 import MarqueeTitle from './components/MarqueeTitle.vue'
 import ReadingTrend from './components/ReadingTrend.vue'
+import LibraryMarks from './components/LibraryMarks.vue'
+import { markChanges, type MarkChange } from './reader/marks'
 import ShelfPanel from './components/ShelfPanel.vue'
 import { vTilt } from './components/tilt'
 import { duration } from './reader/reading-time'
@@ -35,6 +37,14 @@ const desktop = window.readbox
 const extensionHost = window.location.protocol === 'moz-extension:'
 const books = ref<ShelfBook[]>([])
 const active = ref<ShelfBook>()
+const targetCfi = ref<string>()
+const marksView = ref(false)
+const libraryMarkQuery = ref('')
+function updateShelfMarks(event: Event) {
+  const { id, marks } = (event as CustomEvent<MarkChange>).detail
+  const book = books.value.find(b => b.id === id)
+  if (book) book.marks = marks
+}
 const reader = ref<InstanceType<typeof Reader>>()
 const picker = ref<HTMLInputElement>()
 const collection = ref<HTMLElement>()
@@ -138,7 +148,7 @@ async function toggleFinished(book: ShelfBook) {
 function afterShelfPanel() {
   panel.value = undefined
   if (source.value && !source.value.isConnected) {
-    void nextTick(() => collection.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus())
+    void nextTick(() => collection.value?.querySelector<HTMLButtonElement>('.shelf-filters [aria-pressed="true"]')?.focus())
   }
 }
 
@@ -196,17 +206,22 @@ async function startSample() {
   const bytes = Uint8Array.from(atob(sample.split(',')[1]), (c) => c.charCodeAt(0))
   await ingest([new File([bytes], '书页之间.epub')], true)
 }
-function openReader(book: ShelfBook) {
+function openReader(book: ShelfBook, cfi?: string) {
   const replace = !!history.state?.shelfPanel
   panel.value = undefined
   if (extensionHost) {
     const target = new URL(window.location.href)
     target.hash = ''
     target.searchParams.set('book', book.id)
+    if (cfi) {
+      target.searchParams.set('at', cfi)
+      sessionStorage.setItem('readbox-shelf-marks', libraryMarkQuery.value)
+    }
     if (replace) window.location.replace(target.href)
     else window.location.assign(target.href)
     return
   }
+  targetCfi.value = cfi
   active.value = book
   notice.value = ''
   if (replace) history.replaceState({ book: book.id }, '')
@@ -230,6 +245,7 @@ function handleBack(event: PopStateEvent) {
     return
   }
   if (event.state?.book && !active.value) {
+    targetCfi.value = undefined
     active.value = books.value.find((b) => b.id === event.state.book)
     return
   }
@@ -281,12 +297,25 @@ async function restorePage() {
   await refresh()
   if (history.state?.shelfPanel) restoreShelfPanel()
   if (extensionHost) {
-    const id = new URL(window.location.href).searchParams.get('book')
+    const url = new URL(window.location.href)
+    const id = url.searchParams.get('book')
+    targetCfi.value = url.searchParams.get('at') ?? undefined
+    if (targetCfi.value) {
+      url.searchParams.delete('at')
+      history.replaceState(history.state, '', url)
+    }
     active.value = books.value.find(book => book.id === id)
     // GeckoView uses separate documents for the reader and shelf, including
     // native Back. Run the leave upload in the surviving shelf document.
     if (active.value) sessionStorage.setItem('readbox-in-reader', '1')
     else if (sessionStorage.getItem('readbox-in-reader')) {
+      const previous = sessionStorage.getItem('readbox-shelf-marks')
+      if (previous !== null) {
+        marksView.value = true
+        libraryMarkQuery.value = previous
+        sessionStorage.removeItem('readbox-shelf-marks')
+        void nextTick(() => collection.value?.scrollIntoView())
+      }
       sessionStorage.removeItem('readbox-in-reader')
       scheduleUpload('leave')
     }
@@ -296,6 +325,7 @@ function pageShown(event: PageTransitionEvent) {
   if (event.persisted) void restorePage()
 }
 onMounted(() => {
+  markChanges.addEventListener('change', updateShelfMarks)
   try {
     const stored = Number(localStorage.getItem('readbox-daily-goal'))
     if (validGoal(stored)) goal.value = stored
@@ -305,13 +335,14 @@ onMounted(() => {
   window.addEventListener('popstate', handleBack)
 })
 onUnmounted(() => {
+  markChanges.removeEventListener('change', updateShelfMarks)
   window.removeEventListener('popstate', handleBack)
   window.removeEventListener('pageshow', pageShown)
 })
 </script>
 
 <template>
-  <Reader v-if="active" ref="reader" :record="active" @close="backToShelf" />
+  <Reader v-if="active" ref="reader" :record="active" :target-cfi="targetCfi" @close="backToShelf" />
   <div
     v-else
     class="library"
@@ -384,7 +415,7 @@ onUnmounted(() => {
             书架
             <small>{{ books.length }} 本</small>
           </h2>
-          <div class="collection-controls">
+          <div v-if="!marksView" class="collection-controls">
             <div class="search">
               <Search />
               <input v-model="query" type="search" placeholder="搜索书名或作者" aria-label="搜索书名或作者" />
@@ -399,6 +430,12 @@ onUnmounted(() => {
             </label>
           </div>
         </div>
+        <div class="collection-view" role="group" aria-label="书架内容">
+          <button :aria-pressed="!marksView" @click="marksView = false">图书</button>
+          <button :aria-pressed="marksView" @click="marksView = true">全库书摘</button>
+        </div>
+        <LibraryMarks v-if="marksView" v-model="libraryMarkQuery" :books="books" @open="openReader" />
+        <template v-else>
         <nav class="shelf-filters" aria-label="书架筛选">
           <button
             v-for="f in filters"
@@ -439,6 +476,7 @@ onUnmounted(() => {
           <p>{{ books.length ? '没有符合条件的书籍' : '书架还是空的' }}</p>
           <small v-if="!books.length">导入的图书会出现在这里。</small>
         </div>
+        </template>
       </section>
     </main>
     <dialog ref="modal" :class="{ 'settings-dialog': !deleting }" :aria-label="deleting ? '移除书籍' : syncSettings ? '进度同步' : '桌面设置'" @close="syncSettings = false">

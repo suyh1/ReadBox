@@ -14,11 +14,13 @@ import {
   X,
   Highlighter,
   Maximize,
+  PanelRight,
   Volume2,
 } from '@lucide/vue'
 import type { Book, Contents, Location, Rendition } from 'epubjs'
 import type Section from 'epubjs/types/section'
-import { openingPosition, scheduleUpload, syncError } from '../reader/sync'
+import { openingMarks, openingPosition, scheduleUpload, syncError } from '../reader/sync'
+import { changeMarks, markChanges, versionedBook, type MarkChange } from '../reader/marks'
 import { duration, useReadingTime } from '../reader/reading-time'
 import SyncSettings from './SyncSettings.vue'
 import MarqueeTitle from './MarqueeTitle.vue'
@@ -34,7 +36,7 @@ import {
 } from '../reader/epub'
 import { readFile, updateBook, type Mark, type ShelfBook } from '../reader/library'
 
-const props = defineProps<{ record: ShelfBook }>()
+const props = defineProps<{ record: ShelfBook; targetCfi?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const viewport = ref<HTMLElement>()
 const backButton = ref<HTMLButtonElement>()
@@ -69,7 +71,15 @@ function toggleVolume(index: number) {
   if (folded.value.has(index)) folded.value.delete(index)
   else folded.value.add(index)
 }
-const marks = ref<Mark[]>(props.record.marks.map((m) => ({ ...m })))
+const marks = ref<Mark[]>([])
+const editBase = ref<Mark[]>([])
+const savingMark = ref(false)
+const siblings = (mark: Mark) => marks.value.filter(m => m.kind === mark.kind && m.cfi === mark.cfi)
+const variants = computed(() => {
+  const counts = new Map<string, number>()
+  for (const m of marks.value) counts.set(m.kind + m.cfi, (counts.get(m.kind + m.cfi) || 0) + 1)
+  return counts
+})
 const markQuery = ref('')
 const markKinds = ['全部', '书签', '划线', '含笔记'] as const
 const markKind = ref<(typeof markKinds)[number]>('全部')
@@ -102,6 +112,31 @@ let lastAnchor: Element | null = null
 const android = /Android/i.test(navigator.userAgent)
 const desktopPages = !!window.readbox || (!android && !/iPad|iPhone|Mobile/i.test(navigator.userAgent))
 const minSpreadWidth = 800
+const wide = window.matchMedia('(min-width: 960px)')
+const wideWindow = ref(wide.matches)
+const onWidthChange = () => { wideWindow.value = wide.matches }
+const pinned = ref(false)
+const dockTab = ref('目录')
+const sidebarBody = ref<HTMLElement>()
+const docked = computed(() => desktopPages && wideWindow.value && pinned.value && !focus.value)
+const indexPanel = computed(() => docked.value ? dockTab.value : panel.value)
+let observer: ResizeObserver | undefined
+watch(docked, open => {
+  if (open && dialog.value?.open && ['目录', '书摘'].includes(panel.value)) {
+    dockTab.value = panel.value
+    dialog.value.close()
+    void nextTick(() => sidebarBody.value?.parentElement?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus())
+  } else if (!open && sidebarBody.value?.parentElement?.contains(document.activeElement)) {
+    void nextTick(() => backButton.value?.focus())
+  }
+})
+function pinSidebar() {
+  if (panel.value === '目录' || panel.value === '书摘') dockTab.value = panel.value
+  pinned.value = !pinned.value
+  dialog.value?.close()
+  try { localStorage.setItem('readbox-sidebar', pinned.value ? dockTab.value : '') }
+  catch { status.value = '侧栏偏好未能保存。' }
+}
 
 const defaults = {
   theme: '跟随系统',
@@ -158,6 +193,7 @@ const tools = [
   { name: '书摘', icon: NotebookPen },
   { name: '阅读设置', icon: Settings2 },
 ]
+const toolbarTools = computed(() => docked.value ? tools.filter(t => t.name !== '目录' && t.name !== '书摘') : tools)
 function clearStatus() {
   error.value = ''
   status.value = ''
@@ -173,6 +209,11 @@ function labelFor(index: number) {
 }
 function showPanel(name: string) {
   focus.value = false
+  if (docked.value && (name === '目录' || name === '书摘')) {
+    dockTab.value = name
+    try { localStorage.setItem('readbox-sidebar', name) } catch { /* Keep the session preference. */ }
+    return
+  }
   panel.value = name
   if (!dialog.value?.open) {
     if (window.location.protocol === 'moz-extension:' && window.location.hash !== '#tools') {
@@ -368,7 +409,7 @@ function keys(event: KeyboardEvent) {
   if (
     event.defaultPrevented ||
     dialog.value?.open ||
-    (event.target as HTMLElement)?.closest?.('input,textarea,select')
+    (event.target as HTMLElement)?.closest?.('input,textarea,select,.reader-sidebar')
   )
     return
   if (event.ctrlKey || event.metaKey) {
@@ -477,55 +518,57 @@ function bindContent(content: Contents) {
   )
 }
 function highlight(mark: Mark) {
-  rendition?.annotations.highlight(mark.cfi, {}, () => edit(mark), 'readbox-highlight', {
+  rendition?.annotations.highlight(mark.cfi, {}, () => {
+    const versions = siblings(mark)
+    if (versions.length > 1) showPanel('书摘')
+    else if (versions[0]) edit(versions[0])
+  }, 'readbox-highlight', {
     fill: '#d6aa42',
     'fill-opacity': '0.45',
   })
 }
 function edit(mark: Mark) {
+  editBase.value = [mark]
   selection.value = { cfi: mark.cfi, quote: mark.quote, chapter: mark.chapter }
   note.value = mark.note
   showPanel('写笔记')
 }
-async function saveMark(mark: Mark, remove = false) {
-  // Vue proxies cannot be stored by IndexedDB.
-  const plain = { ...mark }
+function receiveMarks(event: Event) {
+  const { id, marks: next } = (event as CustomEvent<MarkChange>).detail
+  if (id !== props.record.id || disposed) return
+  const previous = new Set(marks.value.filter(m => m.kind === 'highlight').map(m => m.cfi))
+  const current = new Map(next.filter(m => m.kind === 'highlight').map(m => [m.cfi, m]))
+  for (const cfi of previous) if (!current.has(cfi)) rendition?.annotations.remove(cfi, 'highlight')
+  marks.value = next
+  for (const [cfi, mark] of current) if (!previous.has(cfi)) highlight(mark)
+}
+async function saveMark(seen: Mark[], replacement?: Mark) {
+  if (savingMark.value) return
+  savingMark.value = true
   try {
-    const apply = (list: Mark[]) => {
-      const rest = list.filter((m) => m.kind !== plain.kind || m.cfi !== plain.cfi)
-      return remove ? rest : [...rest, plain]
-    }
-    await updateBook(props.record.id, (b) => {
-      b.marks = apply(b.marks)
-    })
+    await changeMarks(props.record.id, seen, replacement)
+    scheduleUpload(disposed ? 'leave' : 'interval')
     if (disposed) return
-    const existed = marks.value.some((m) => m.kind === plain.kind && m.cfi === plain.cfi)
-    marks.value = apply(marks.value)
-    if (plain.kind === 'highlight') {
-      if (existed) rendition?.annotations.remove(plain.cfi, 'highlight')
-      if (!remove) highlight(plain)
-    }
-    status.value = remove ? '已移除' : '已保存'
+    status.value = replacement ? '已保存' : '已移除'
     selection.value = undefined
     if (panel.value === '写笔记') dialog.value?.close()
   } catch {
     status.value = '保存失败，请检查本机存储空间。'
+  } finally {
+    savingMark.value = false
   }
 }
 function bookmark() {
-  if (location.value)
-    void saveMark(
-      { kind: 'bookmark', cfi: location.value.start.cfi, chapter: chapter.value, quote: '', note: '' },
-      bookmarked.value,
-    )
+  if (!location.value) return
+  const mark: Mark = { kind: 'bookmark', cfi: location.value.start.cfi, chapter: chapter.value, quote: '', note: '' }
+  void saveMark(siblings(mark), bookmarked.value ? undefined : mark)
 }
 function saveHighlight(withNote: boolean) {
   if (!selection.value) return
-  const existing = marks.value.find((m) => m.kind === 'highlight' && m.cfi === selection.value!.cfi)
-  void saveMark({
+  void saveMark(editBase.value, {
     kind: 'highlight',
     ...selection.value,
-    note: withNote ? note.value : existing?.note || '',
+    note: withNote ? note.value : editBase.value[0]?.note || '',
   })
 }
 async function search() {
@@ -591,11 +634,20 @@ async function copyNotes() {
   }
 }
 onMounted(async () => {
+  wide.addEventListener('change', onWidthChange)
+  try {
+    const tab = localStorage.getItem('readbox-sidebar')
+    if (tab === '目录' || tab === '书摘') { pinned.value = true; dockTab.value = tab }
+  } catch { /* Docking is optional. */ }
+  markChanges.addEventListener('change', receiveMarks)
   appearance.addEventListener('change', updateAppearance)
   window.addEventListener('keydown', keys)
   refreshVoices()
   synth?.addEventListener('voiceschanged', refreshVoices)
   try {
+    const initial = await versionedBook(props.record.id)
+    if (disposed) return
+    marks.value = initial?.marks ?? []
     const opened = await openBook(await (await readFile(props.record.id)).arrayBuffer())
     if (disposed) {
       closeBook(opened)
@@ -626,23 +678,25 @@ onMounted(async () => {
     rendition.on('selected', (cfi: string, contents: Contents) => {
       const quote = contents.window.getSelection()?.toString().trim()
       if (quote) {
+        editBase.value = marks.value.filter(m => m.kind === 'highlight' && m.cfi === cfi).slice(0, 1)
         selection.value = { cfi, quote, chapter: labelFor(contents.sectionIndex) }
-        note.value = ''
+        note.value = editBase.value[0]?.note || ''
         focus.value = false
       }
     })
-    marks.value.filter((m) => m.kind === 'highlight').forEach(highlight)
+    new Map(marks.value.filter(m => m.kind === 'highlight').map(m => [m.cfi, m])).forEach(highlight)
+    void openingMarks(props.record.id).catch(cause => { if (!disposed) status.value = syncError(cause) })
     const localCfi = props.record.cfi
     let syncedCfi: string | undefined
     try {
-      const position = await openingPosition(props.record.id, props.record.pendingPosition)
+      const position = props.targetCfi ? null : await openingPosition(props.record.id, props.record.pendingPosition)
       syncedCfi = position?.cfi
       positionTime = position?.updated || 0
     } catch (cause) {
       status.value = syncError(cause)
     }
     // Try saved positions before letting epub.js display the first page.
-    const targets = new Set([syncedCfi, localCfi].filter((cfi): cfi is string => !!cfi))
+    const targets = new Set([props.targetCfi, syncedCfi, localCfi].filter((cfi): cfi is string => !!cfi))
     let restored = false
     for (const cfi of targets) {
       if (disposed) return
@@ -655,11 +709,22 @@ onMounted(async () => {
       } catch {
         // A stale CFI may fail to parse or display.
       }
-      status.value = cfi === localCfi ? '本地阅读位置无法定位。' : '云端阅读位置无法定位。'
+      status.value = cfi === props.targetCfi ? '书摘位置无法定位。' : cfi === localCfi ? '本地阅读位置无法定位。' : '云端阅读位置无法定位。'
     }
     if (disposed) return
     if (!restored) await rendition.display()
-    if (!disposed) backButton.value?.focus({ preventScroll: true })
+    if (!disposed) {
+      backButton.value?.focus({ preventScroll: true })
+      const area = viewport.value!
+      let width = area.clientWidth, height = area.clientHeight
+      observer = new ResizeObserver(() => {
+        if (!area.clientWidth || !area.clientHeight || (width === area.clientWidth && height === area.clientHeight)) return
+        width = area.clientWidth
+        height = area.clientHeight
+        rendition?.resize(width, height)
+      })
+      observer.observe(area)
+    }
   } catch {
     error.value = '无法打开这本书，请返回书架后重试。'
   } finally {
@@ -668,6 +733,9 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   disposed = true
+  wide.removeEventListener('change', onWidthChange)
+  observer?.disconnect()
+  markChanges.removeEventListener('change', receiveMarks)
   scheduleUpload('leave')
   searchRun++
   stopSpeaking()
@@ -682,7 +750,7 @@ onBeforeUnmount(() => {
   <main
     class="reader"
     @click.self="turnAtDesktopEdge($event.clientX)"
-    :class="{ focused: focus, night: theme === '夜读' }"
+    :class="{ focused: focus, docked, night: theme === '夜读' }"
     :style="{ '--paper': colors[0], '--print': colors[1] }"
   >
     <header class="reader-bar">
@@ -692,6 +760,7 @@ onBeforeUnmount(() => {
       </button>
       <button v-if="beforeJump" class="quiet return-position" @click="undoJump">返回跳转前</button>
       <MarqueeTitle :text="record.title" />
+      <button v-if="desktopPages && wideWindow" class="icon" :aria-pressed="pinned" :aria-label="pinned ? '收起常驻侧栏' : '固定侧栏'" :title="pinned ? '收起常驻侧栏' : '固定侧栏'" @click="pinSidebar"><PanelRight /></button>
       <button class="icon" title="阅读时长" aria-label="阅读时长" @click="showPanel('阅读时长')"><Clock3 /></button>
       <button class="icon" title="专注阅读" aria-label="专注阅读" @click="focus = true"><Maximize /></button>
     </header>
@@ -745,7 +814,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <nav class="reader-tools" aria-label="阅读工具">
-        <button v-for="tool in tools" :key="tool.name" @click="showPanel(tool.name)">
+        <button v-for="tool in toolbarTools" :key="tool.name" @click="showPanel(tool.name)">
           <component :is="tool.icon" />
           {{ tool.name }}
         </button>
@@ -755,6 +824,12 @@ onBeforeUnmount(() => {
         </button>
       </nav>
     </footer>
+    <aside v-show="docked" class="reader-sidebar" aria-label="常驻侧栏">
+      <div class="dock-tabs" role="group" aria-label="侧栏内容">
+        <button v-for="tab in ['目录','书摘']" :key="tab" :aria-pressed="dockTab === tab" @click="showPanel(tab)">{{ tab }}</button>
+      </div>
+      <div ref="sidebarBody" class="reader-sidebar-body"></div>
+    </aside>
     <dialog ref="dialog" class="reader-dialog" :aria-label="panel" @close="afterDialog">
       <header class="panel-heading">
         <h2>{{ panel }}</h2>
@@ -764,21 +839,23 @@ onBeforeUnmount(() => {
         <dt>本次阅读</dt><dd>{{ duration(elapsed) }}</dd>
         <dt>本书累计</dt><dd>{{ duration((record.readingMs || 0) + elapsed) }}</dd>
       </dl>
-      <div v-if="panel === '目录'" class="toc-list">
-        <div v-for="t in visibleToc" :key="t.index" class="toc-row"
-          :style="{ paddingInlineStart: Math.min(t.depth, 6) * 0.8 + 'rem' }">
-          <button v-if="t.hasChildren" class="toc-group" :aria-expanded="!folded.has(t.index)"
-            @click="toggleVolume(t.index)">
-            <ChevronRight />{{ t.label }}
-          </button>
-          <button v-if="t.href" :class="t.hasChildren ? 'icon toc-jump' : 'toc-chapter'"
-            :aria-label="t.hasChildren ? '跳转到' + t.label : undefined"
-            :aria-current="location?.start.href === t.href.split('#')[0] ? 'location' : undefined"
-            @click="jump(t.href)">
-            <BookOpen v-if="t.hasChildren" /><template v-else>{{ t.label }}</template>
-          </button>
+      <Teleport v-if="sidebarBody" :to="sidebarBody" :disabled="!docked">
+        <div v-if="indexPanel === '目录'" class="toc-list">
+          <div v-for="t in visibleToc" :key="t.index" class="toc-row"
+            :style="{ paddingInlineStart: Math.min(t.depth, 6) * 0.8 + 'rem' }">
+            <button v-if="t.hasChildren" class="toc-group" :aria-expanded="!folded.has(t.index)"
+              @click="toggleVolume(t.index)">
+              <ChevronRight />{{ t.label }}
+            </button>
+            <button v-if="t.href" :class="t.hasChildren ? 'icon toc-jump' : 'toc-chapter'"
+              :aria-label="t.hasChildren ? '跳转到' + t.label : undefined"
+              :aria-current="location?.start.href === t.href.split('#')[0] ? 'location' : undefined"
+              @click="jump(t.href)">
+              <BookOpen v-if="t.hasChildren" /><template v-else>{{ t.label }}</template>
+            </button>
+          </div>
         </div>
-      </div>
+      </Teleport>
       <template v-if="panel === '书内搜索'">
         <form class="search-form" @submit.prevent="search">
           <input
@@ -798,27 +875,31 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </template>
-      <template v-if="panel === '书摘'">
-        <p v-if="!marks.length">还没有书摘。选中正文即可划线或写笔记，也可以在阅读工具栏添加书签。</p>
-        <template v-else>
-          <input v-model="markQuery" class="mark-search" type="search" aria-label="搜索本书书摘" placeholder="搜索摘录、笔记或章节" />
-          <div class="mark-filters" role="group" aria-label="书摘类型">
-            <button v-for="kind in markKinds" :key="kind" :aria-pressed="markKind === kind" @click="markKind = kind">{{ kind }}</button>
-          </div>
-          <p v-if="!visibleMarks.length" role="status">没有符合条件的书摘。<button @click="markQuery = ''; markKind = '全部'">清除筛选</button></p>
+      <Teleport v-if="sidebarBody" :to="sidebarBody" :disabled="!docked">
+        <template v-if="indexPanel === '书摘'">
+          <p v-if="!marks.length">还没有书摘。选中正文即可划线或写笔记，也可以在阅读工具栏添加书签。</p>
+          <template v-else>
+            <input v-model="markQuery" class="mark-search" type="search" aria-label="搜索本书书摘" placeholder="搜索摘录、笔记或章节" />
+            <div class="mark-filters" role="group" aria-label="书摘类型">
+              <button v-for="kind in markKinds" :key="kind" :aria-pressed="markKind === kind" @click="markKind = kind">{{ kind }}</button>
+            </div>
+            <p v-if="!visibleMarks.length" role="status">没有符合条件的书摘。<button @click="markQuery = ''; markKind = '全部'">清除筛选</button></p>
+          </template>
+          <article v-for="m in visibleMarks" :key="m.revision" class="mark">
+            <small>{{ m.kind === 'bookmark' ? '书签' : '划线' }} · {{ m.chapter }}</small>
+            <small v-if="(variants.get(m.kind + m.cfi) || 0) > 1">此处有多个版本</small>
+            <p v-if="m.quote">{{ m.quote }}</p>
+            <p v-if="m.note">{{ m.note }}</p>
+            <button @click="jump(m.cfi)">回到原文</button>
+            <button v-if="m.kind === 'highlight'" @click="edit(m)">编辑笔记</button>
+            <button v-if="(variants.get(m.kind + m.cfi) || 0) > 1" @click="saveMark(siblings(m), m)">采用此版</button>
+            <button @click="saveMark([m])">移除</button>
+          </article>
+          <button v-if="marks.length" @click="android ? copyNotes() : downloadNotes()">
+            {{ android ? '复制全部书摘 Markdown' : '导出全部书摘 Markdown' }}
+          </button>
         </template>
-        <article v-for="m in visibleMarks" :key="m.kind + m.cfi" class="mark">
-          <small>{{ m.kind === 'bookmark' ? '书签' : '划线' }} · {{ m.chapter }}</small>
-          <p v-if="m.quote">{{ m.quote }}</p>
-          <p v-if="m.note">{{ m.note }}</p>
-          <button @click="jump(m.cfi)">回到原文</button>
-          <button v-if="m.kind === 'highlight'" @click="edit(m)">编辑笔记</button>
-          <button @click="saveMark(m, true)">移除</button>
-        </article>
-        <button v-if="marks.length" @click="android ? copyNotes() : downloadNotes()">
-          {{ android ? '复制全部书摘 Markdown' : '导出全部书摘 Markdown' }}
-        </button>
-      </template>
+      </Teleport>
       <template v-if="panel === '导出书摘'">
         <label>
           长按可复制全部书摘
@@ -902,7 +983,7 @@ onBeforeUnmount(() => {
             </span>
           </label>
         </div>
-        <small v-if="twoPage && !spreadVisible && location">窗口宽度达到 {{ minSpreadWidth }} 像素时显示双栏。</small>
+        <small v-if="twoPage && !spreadVisible && location">正文可用宽度达到 {{ minSpreadWidth }} 像素时显示双栏。</small>
         <details><summary>WebDAV 进度同步</summary><SyncSettings /></details>
         <button :disabled="!voices.length" @click="readAloud">
           <Volume2 />
