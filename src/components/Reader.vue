@@ -70,6 +70,18 @@ function toggleVolume(index: number) {
   else folded.value.add(index)
 }
 const marks = ref<Mark[]>(props.record.marks.map((m) => ({ ...m })))
+const markQuery = ref('')
+const markKinds = ['全部', '书签', '划线', '含笔记'] as const
+const markKind = ref<(typeof markKinds)[number]>('全部')
+const visibleMarks = computed(() => {
+  const term = markQuery.value.trim().toLocaleLowerCase()
+  return marks.value.filter(mark => {
+    if (markKind.value === '书签' && mark.kind !== 'bookmark') return false
+    if (markKind.value === '划线' && mark.kind !== 'highlight') return false
+    if (markKind.value === '含笔记' && !mark.note.trim()) return false
+    return !term || [mark.quote, mark.note, mark.chapter].some(field => field.toLocaleLowerCase().includes(term))
+  })
+})
 const selection = ref<Pick<Mark, 'cfi' | 'quote' | 'chapter'>>()
 const note = ref('')
 const footnote = ref('')
@@ -298,6 +310,9 @@ function relocated(loc: Location) {
   percent.value = progress
   const patch = { cfi: loc.start.cfi, chapter: chapter.value, progress, lastRead: Date.now() }
   void updateBook(props.record.id, b => {
+    // Keep a completed book in its shelf when its reader revisits an earlier chapter.
+    // A user who cleared the flag at the end must reach the end again to set it.
+    if ((b.finished === undefined && b.progress === 100) || (b.progress !== 100 && progress === 100)) b.finished = true
     Object.assign(b, patch)
     if (moved) {
       positionTime = Math.max(Date.now(), positionTime + 1, (b.pendingPosition?.updated || 0) + 1)
@@ -785,7 +800,14 @@ onBeforeUnmount(() => {
       </template>
       <template v-if="panel === '书摘'">
         <p v-if="!marks.length">还没有书摘。选中正文即可划线或写笔记，也可以在阅读工具栏添加书签。</p>
-        <article v-for="m in marks" :key="m.kind + m.cfi" class="mark">
+        <template v-else>
+          <input v-model="markQuery" class="mark-search" type="search" aria-label="搜索本书书摘" placeholder="搜索摘录、笔记或章节" />
+          <div class="mark-filters" role="group" aria-label="书摘类型">
+            <button v-for="kind in markKinds" :key="kind" :aria-pressed="markKind === kind" @click="markKind = kind">{{ kind }}</button>
+          </div>
+          <p v-if="!visibleMarks.length" role="status">没有符合条件的书摘。<button @click="markQuery = ''; markKind = '全部'">清除筛选</button></p>
+        </template>
+        <article v-for="m in visibleMarks" :key="m.kind + m.cfi" class="mark">
           <small>{{ m.kind === 'bookmark' ? '书签' : '划线' }} · {{ m.chapter }}</small>
           <p v-if="m.quote">{{ m.quote }}</p>
           <p v-if="m.note">{{ m.note }}</p>
@@ -794,7 +816,7 @@ onBeforeUnmount(() => {
           <button @click="saveMark(m, true)">移除</button>
         </article>
         <button v-if="marks.length" @click="android ? copyNotes() : downloadNotes()">
-          {{ android ? '复制 Markdown' : '导出 Markdown' }}
+          {{ android ? '复制全部书摘 Markdown' : '导出全部书摘 Markdown' }}
         </button>
       </template>
       <template v-if="panel === '导出书摘'">

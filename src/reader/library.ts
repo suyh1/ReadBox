@@ -16,12 +16,18 @@ export interface ShelfBook {
   added: number
   lastRead: number
   favorite: boolean
+  finished?: boolean
   cfi: string
   progress: number
   chapter: string
   readingMs?: number
   pendingPosition?: Position
   marks: Mark[]
+}
+
+export function readingState(book: ShelfBook) {
+  if (book.finished ?? (book.progress === 100)) return '已读完'
+  return book.lastRead ? '正在阅读' : '未读'
 }
 
 let database: Promise<IDBDatabase> | undefined

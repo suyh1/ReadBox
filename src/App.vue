@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   BookOpen,
+  Book,
+  BookCheck,
   LibraryBig,
   Heart,
   Clock3,
@@ -24,7 +26,7 @@ import ShelfPanel from './components/ShelfPanel.vue'
 import { vTilt } from './components/tilt'
 import { duration } from './reader/reading-time'
 import './library.css'
-import { listBooks, removeBook, updateBook, type ShelfBook } from './reader/library'
+import { listBooks, readingState, removeBook, updateBook, type ShelfBook } from './reader/library'
 import { scheduleUpload } from './reader/sync'
 import { importBook } from './reader/epub'
 import sample from './assets/书页之间.epub?inline&url'
@@ -48,7 +50,10 @@ const deleting = ref<ShelfBook>()
 const panel = ref<'goal' | 'details'>()
 const shelfPanel = ref<InstanceType<typeof ShelfPanel>>()
 const source = ref<HTMLElement>()
-const detail = ref<ShelfBook>()
+const detailId = ref<string>()
+const detail = computed(() => books.value.find(book => book.id === detailId.value))
+const savingState = ref(false)
+const stateError = ref('')
 const goal = ref(20)
 const draftGoal = ref<number | string>(20)
 const goalError = ref('')
@@ -57,7 +62,8 @@ const validGoal = (value: number) => Number.isInteger(value) && value >= 1 && va
 function presentPanel(name: 'goal' | 'details', from?: HTMLElement, book?: ShelfBook) {
   panel.value = name
   source.value = from
-  detail.value = book
+  detailId.value = book?.id
+  stateError.value = ''
   draftGoal.value = goal.value
   goalError.value = ''
 }
@@ -90,24 +96,51 @@ const featured = computed(
 )
 const filters = [
   { name: '全部图书', icon: LibraryBig },
+  { name: '未读', icon: Book },
   { name: '正在阅读', icon: Clock3 },
+  { name: '已读完', icon: BookCheck },
   { name: '我的收藏', icon: Heart },
 ]
 const visible = computed(() =>
   books.value
     .filter((b) => {
       if (scope.value === '我的收藏' && !b.favorite) return false
-      if (scope.value === '正在阅读' && (!b.lastRead || b.progress === 100)) return false
+      if (scope.value !== '全部图书' && scope.value !== '我的收藏' && scope.value !== readingState(b)) return false
       return (b.title + ' ' + b.author).toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
     })
-    .sort((a, b) =>
-      order.value === '书名'
-        ? a.title.localeCompare(b.title, 'zh-CN')
-        : order.value === '导入时间'
-          ? b.added - a.added
-          : b.lastRead - a.lastRead || b.added - a.added,
-    ),
+    .sort((a, b) => {
+      if (order.value === '导入时间') return b.added - a.added
+      if (order.value === '最近阅读') return b.lastRead - a.lastRead || b.added - a.added
+      if (order.value === '作者') {
+        const byAuthor = a.author.localeCompare(b.author, 'zh-CN')
+        if (byAuthor) return byAuthor
+      }
+      return a.title.localeCompare(b.title, 'zh-CN')
+    }),
 )
+
+async function toggleFinished(book: ShelfBook) {
+  if (savingState.value) return
+  savingState.value = true
+  stateError.value = ''
+  const finished = readingState(book) !== '已读完'
+  try {
+    await updateBook(book.id, record => { record.finished = finished })
+    const current = books.value.find(item => item.id === book.id)
+    if (current) current.finished = finished
+  } catch {
+    stateError.value = '阅读状态保存失败，请重试。'
+  } finally {
+    savingState.value = false
+  }
+}
+
+function afterShelfPanel() {
+  panel.value = undefined
+  if (source.value && !source.value.isConnected) {
+    void nextTick(() => collection.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus())
+  }
+}
 
 async function refresh() {
   try {
@@ -361,6 +394,7 @@ onUnmounted(() => {
                 <option>最近阅读</option>
                 <option>导入时间</option>
                 <option>书名</option>
+                <option>作者</option>
               </select>
             </label>
           </div>
@@ -383,7 +417,7 @@ onUnmounted(() => {
               <span>
                 <strong><MarqueeTitle :text="book.title" :focusable="false" /></strong>
                 <small>{{ book.author }}</small>
-                <small>{{ book.lastRead ? '已读 ' + book.progress + '%' : '未读' }}</small>
+                <small>{{ readingState(book) === '正在阅读' ? '已读 ' + book.progress + '%' : readingState(book) }}</small>
               </span>
             </button>
             <div class="card-actions">
@@ -423,7 +457,7 @@ onUnmounted(() => {
       </template>
       <button v-if="deleting" @click="modal?.close()">取消</button>
     </dialog>
-    <ShelfPanel v-if="panel" ref="shelfPanel" :source="source" :title="panel === 'goal' ? '每日阅读目标' : '书籍详情'" @dismiss="dismissPanel" @closed="panel = undefined">
+    <ShelfPanel v-if="panel" ref="shelfPanel" :source="source" :title="panel === 'goal' ? '每日阅读目标' : '书籍详情'" @dismiss="dismissPanel" @closed="afterShelfPanel">
       <form v-if="panel === 'goal'" data-reveal class="goal-form" @submit.prevent="saveGoal">
         <label for="daily-goal">每天想读多少分钟？</label>
         <input id="daily-goal" v-model="draftGoal" required type="number" min="1" max="1440" step="1" inputmode="numeric" />
@@ -440,12 +474,15 @@ onUnmounted(() => {
         </div>
         <div data-reveal>
           <dl class="detail-facts">
+            <dt>阅读状态</dt><dd>{{ readingState(detail) }}</dd>
             <dt>读到</dt><dd>{{ detail.chapter || '尚未记录章节' }}</dd>
             <dt>阅读进度</dt><dd>{{ detail.progress }}%</dd>
             <dt>本书累计</dt><dd>{{ duration(detail.readingMs || 0) }}</dd>
             <dt>书摘</dt><dd>{{ detail.marks.length }} 条</dd>
           </dl>
           <button class="primary" @click="openReader(detail)">{{ detail.lastRead ? '接着读' : '开始阅读' }}<ArrowRight /></button>
+          <button :disabled="savingState" @click="toggleFinished(detail)">{{ readingState(detail) === '已读完' ? '取消读完标记' : '标记为已读完' }}</button>
+          <p v-if="stateError" role="alert">{{ stateError }}</p>
         </div>
       </template>
     </ShelfPanel>

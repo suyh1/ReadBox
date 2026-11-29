@@ -221,6 +221,6 @@
   .import-tile small { margin: 0; }
   .collection > .collection-head { flex-direction: column; align-items: stretch; }
   .collection-controls, .shelf-filters { width: 100%; }
-  .shelf-filters { margin: 12px 0; }
-  .shelf-filters button { flex: 1; min-height: 42px; }
+  .shelf-filters { margin: 12px 0; flex-wrap: wrap; }
+  .shelf-filters button { flex: 1 0 auto; padding-inline: 3px; min-height: 42px; white-space: nowrap; }
 }
