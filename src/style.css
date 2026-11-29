@@ -75,6 +75,10 @@ button:disabled {
   opacity: 0.48;
   cursor: default;
 }
+@media (prefers-reduced-motion: no-preference) {
+  button:enabled { transition: scale 310ms linear(0,.52,.92,1.14,1.055,.99,1), box-shadow 180ms; }
+  button:enabled:active { scale: .96; box-shadow: inset 0 2px 5px #12172530; transition-duration: 75ms; }
+}
 button:hover:enabled {
   filter: brightness(0.96);
 }

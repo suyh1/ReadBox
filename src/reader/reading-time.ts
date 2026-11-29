@@ -1,5 +1,21 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { updateBook } from './library'
+import { saveReadingTime } from './library'
+
+export function localDay(date: Date) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+// Walk local midnights so daylight-saving changes and overnight sessions are counted correctly.
+export function addInterval(days: Map<string, number>, end: number, ms: number) {
+  const start = end - ms
+  while (end > start) {
+    const date = new Date(end - 1)
+    const key = localDay(date)
+    const from = Math.max(start, date.setHours(0, 0, 0, 0))
+    days.set(key, (days.get(key) || 0) + end - from)
+    end = from
+  }
+}
 
 export function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
@@ -13,22 +29,25 @@ export function useReadingTime(id: string, onFailure: () => void) {
   const elapsed = ref(0)
   let started: number | undefined
   let ready = false
-  let persisted = 0
+  let pending = new Map<string, number>()
+  let ticks = 0
   let interval = 0
   let desktopActive = false
   let stopObserving: (() => void) | undefined
   function tick() {
     if (started === undefined) return
     const now = performance.now()
+    const previous = Math.floor(elapsed.value)
     elapsed.value += now - started
+    addInterval(pending, Date.now(), Math.floor(elapsed.value) - previous)
     started = now
   }
   function save() {
-    const delta = Math.floor(elapsed.value) - persisted
-    if (delta <= 0) return
-    persisted += delta
-    void updateBook(id, book => { book.readingMs = (book.readingMs || 0) + delta }).catch(() => {
-      persisted -= delta
+    if (!pending.size) return
+    const batch = pending
+    pending = new Map()
+    void saveReadingTime(id, batch).catch(() => {
+      for (const [day, ms] of batch) pending.set(day, (pending.get(day) || 0) + ms)
       onFailure()
     })
   }
@@ -49,7 +68,7 @@ export function useReadingTime(id: string, onFailure: () => void) {
     })
     interval = window.setInterval(() => {
       tick()
-      if (elapsed.value - persisted >= 5000) save()
+      if (++ticks % 5 === 0) save()
     }, 1000)
     document.addEventListener('visibilitychange', visibility)
     window.addEventListener('focus', visibility)

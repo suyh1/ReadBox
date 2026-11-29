@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-defineProps<{ text: string }>()
+withDefaults(defineProps<{ text: string; focusable?: boolean }>(), { focusable: true })
 const frame = ref<HTMLElement>()
 const line = ref<HTMLElement>()
 const overflow = ref(0)
@@ -17,7 +17,7 @@ onUnmounted(() => observer.disconnect())
 </script>
 <template>
   <span ref="frame" class="marquee" :class="{ overflowing: overflow > 0 }"
-    :tabindex="overflow > 0 ? 0 : undefined" :title="text"
+    :tabindex="overflow > 0 && focusable ? 0 : undefined" :title="text"
     :style="{ '--travel': -overflow + 'px', '--duration': Math.max(2, overflow / 45) + 's' }">
     <span ref="line">{{ text }}</span>
   </span>
@@ -27,7 +27,7 @@ onUnmounted(() => observer.disconnect())
 .marquee > span { display: inline-block; }
 .overflowing:is(:hover, :focus) { text-overflow: clip; }
 @media (prefers-reduced-motion: no-preference) {
-  .overflowing:is(:hover, :focus) > span { animation: read-title var(--duration) .3s ease-in-out 2 alternate; }
+  .overflowing:is(:hover, :focus) > span, :global(button:focus-visible) .overflowing > span { animation: read-title var(--duration) .3s ease-in-out 2 alternate; }
   @keyframes read-title { 80%, 100% { transform: translateX(var(--travel)); } }
 }
 @media (prefers-reduced-motion: reduce) {

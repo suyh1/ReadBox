@@ -28,12 +28,12 @@ let database: Promise<IDBDatabase> | undefined
 async function db() {
   if (!database) {
     database = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('readbox-library', 2)
+      const request = indexedDB.open('readbox-library', 3)
       request.onupgradeneeded = event => {
         if (event.oldVersion === 0) {
           request.result.createObjectStore('books', { keyPath: 'id' })
           request.result.createObjectStore('files')
-        } else {
+        } else if (event.oldVersion === 1) {
           const cursor = request.transaction!.objectStore('books').openCursor()
           cursor.onsuccess = () => {
             const entry = cursor.result
@@ -47,8 +47,15 @@ async function db() {
             entry.continue()
           }
         }
+        request.result.createObjectStore('readingDays', { keyPath: 'date' })
       }
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        request.result.onversionchange = () => {
+          request.result.close()
+          database = undefined
+        }
+        resolve(request.result)
+      }
       request.onerror = () => reject(request.error)
     }).catch((error) => {
       database = undefined
@@ -78,6 +85,36 @@ export async function hasBook(id: string) {
 
 export async function listBooks(): Promise<ShelfBook[]> {
   return result((await db()).transaction('books').objectStore('books').getAll())
+}
+
+export interface ReadingDay {
+  date: string
+  ms: number
+}
+
+export async function readingDaysSince(date: string): Promise<ReadingDay[]> {
+  const store = (await db()).transaction('readingDays').objectStore('readingDays')
+  return result(store.getAll(IDBKeyRange.lowerBound(date)))
+}
+
+// Commit both counters together, including when two windows save simultaneously.
+export async function saveReadingTime(id: string, days: Map<string, number>) {
+  const tx = (await db()).transaction(['books', 'readingDays'], 'readwrite')
+  const done = committed(tx)
+  const books = tx.objectStore('books')
+  const daily = tx.objectStore('readingDays')
+  const request = books.get(id)
+  let total = 0
+  for (const [date, ms] of days) {
+    total += ms
+    const entry = daily.get(date)
+    entry.onsuccess = () => daily.put({ date, ms: (entry.result?.ms || 0) + ms })
+  }
+  request.onsuccess = () => {
+    const book: ShelfBook | undefined = request.result
+    if (book) books.put({ ...book, readingMs: (book.readingMs || 0) + total })
+  }
+  await done
 }
 
 export async function readFile(id: string): Promise<Blob> {

@@ -83,12 +83,15 @@ class MainActivity : Activity() {
                 hasUserGesture: Boolean
             ) {
                 val inReader = libraryUrl?.let { url?.startsWith("$it?book=") } == true
-                panelOpen = inReader && url?.endsWith("#tools") == true
-                if (reading == inReader) return
-                reading = inReader
-                updateSystemBars()
-                if (Build.VERSION.SDK_INT >= 33) {
-                    if (reading) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                val handledBack = reading || panelOpen
+                panelOpen = (inReader && url?.endsWith("#tools") == true) ||
+                    (libraryUrl != null && url == "${libraryUrl}#shelf-panel")
+                if (reading != inReader) {
+                    reading = inReader
+                    updateSystemBars()
+                }
+                if (Build.VERSION.SDK_INT >= 33 && handledBack != (reading || panelOpen)) {
+                    if (reading || panelOpen) onBackInvokedDispatcher.registerOnBackInvokedCallback(
                         OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback)
                     else onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback)
                 }
@@ -98,7 +101,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Used on Android 8–12")
     override fun onBackPressed() {
-        if (reading) readerBack() else super.onBackPressed()
+        if (reading || panelOpen) readerBack() else super.onBackPressed()
     }
 
     private fun setupFilePicker() {

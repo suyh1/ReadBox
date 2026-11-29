@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Trash2,
   Settings2,
+  Info,
   Cloud,
   X,
 } from '@lucide/vue'
@@ -18,6 +19,10 @@ import DisplaySettings from './components/DisplaySettings.vue'
 import SyncSettings from './components/SyncSettings.vue'
 import Reader from './components/Reader.vue'
 import MarqueeTitle from './components/MarqueeTitle.vue'
+import ReadingTrend from './components/ReadingTrend.vue'
+import ShelfPanel from './components/ShelfPanel.vue'
+import { vTilt } from './components/tilt'
+import { duration } from './reader/reading-time'
 import './library.css'
 import { listBooks, removeBook, updateBook, type ShelfBook } from './reader/library'
 import { scheduleUpload } from './reader/sync'
@@ -40,6 +45,46 @@ const order = ref('最近阅读')
 const modal = ref<HTMLDialogElement>()
 const syncSettings = ref(false)
 const deleting = ref<ShelfBook>()
+const panel = ref<'goal' | 'details'>()
+const shelfPanel = ref<InstanceType<typeof ShelfPanel>>()
+const source = ref<HTMLElement>()
+const detail = ref<ShelfBook>()
+const goal = ref(20)
+const draftGoal = ref<number | string>(20)
+const goalError = ref('')
+const validGoal = (value: number) => Number.isInteger(value) && value >= 1 && value <= 1440
+
+function presentPanel(name: 'goal' | 'details', from?: HTMLElement, book?: ShelfBook) {
+  panel.value = name
+  source.value = from
+  detail.value = book
+  draftGoal.value = goal.value
+  goalError.value = ''
+}
+function showShelfPanel(name: 'goal' | 'details', from: HTMLElement, book?: ShelfBook) {
+  if (panel.value) return
+  // Only the Gecko host needs a URL marker to route its native Back gesture.
+  history.pushState({ shelfPanel: name, id: book?.id }, '', extensionHost ? '#shelf-panel' : undefined)
+  presentPanel(name, from, book)
+}
+function dismissPanel() {
+  if (history.state?.shelfPanel) history.back()
+  else void shelfPanel.value?.close()
+}
+function saveGoal() {
+  const value = Number(draftGoal.value)
+  if (!validGoal(value)) return
+  try {
+    localStorage.setItem('readbox-daily-goal', String(value))
+    goal.value = value
+    dismissPanel()
+  } catch {
+    goalError.value = '目标保存失败，请检查本机存储后重试。'
+  }
+}
+function jumpToTrend() {
+  document.getElementById('trend')?.scrollIntoView()
+}
 const featured = computed(
   () => [...books.value].sort((a, b) => b.lastRead - a.lastRead || b.added - a.added)[0],
 )
@@ -119,21 +164,34 @@ async function startSample() {
   await ingest([new File([bytes], '书页之间.epub')], true)
 }
 function openReader(book: ShelfBook) {
+  const replace = !!history.state?.shelfPanel
+  panel.value = undefined
   if (extensionHost) {
     const target = new URL(window.location.href)
+    target.hash = ''
     target.searchParams.set('book', book.id)
-    window.location.assign(target.href)
+    if (replace) window.location.replace(target.href)
+    else window.location.assign(target.href)
     return
   }
   active.value = book
   notice.value = ''
-  history.pushState({ book: book.id }, '')
+  if (replace) history.replaceState({ book: book.id }, '')
+  else history.pushState({ book: book.id }, '')
 }
 function backToShelf() {
   if (extensionHost) window.location.replace(window.location.pathname)
   else history.back()
 }
 function handleBack(event: PopStateEvent) {
+  if (event.state?.shelfPanel) {
+    restoreShelfPanel()
+    return
+  }
+  if (panel.value) {
+    void shelfPanel.value?.close()
+    return
+  }
   if (extensionHost) {
     reader.value?.dismissTool()
     return
@@ -148,6 +206,16 @@ function handleBack(event: PopStateEvent) {
   }
   active.value = undefined
   void nextTick(refresh)
+}
+function restoreShelfPanel() {
+  const state = history.state
+  if (state?.shelfPanel === 'goal') {
+    presentPanel('goal', document.querySelector<HTMLElement>('[data-goal]') ?? undefined)
+  } else if (state?.shelfPanel === 'details') {
+    const book = books.value.find(item => item.id === state.id)
+    if (book) presentPanel('details', document.getElementById('shelf-' + book.id) ?? undefined, book)
+    else history.replaceState(null, '', location.pathname + location.search)
+  }
 }
 async function showDialog(book?: ShelfBook, sync = false) {
   syncSettings.value = sync
@@ -178,6 +246,7 @@ async function toggleFavorite(book: ShelfBook) {
 }
 async function restorePage() {
   await refresh()
+  if (history.state?.shelfPanel) restoreShelfPanel()
   if (extensionHost) {
     const id = new URL(window.location.href).searchParams.get('book')
     active.value = books.value.find(book => book.id === id)
@@ -194,6 +263,10 @@ function pageShown(event: PageTransitionEvent) {
   if (event.persisted) void restorePage()
 }
 onMounted(() => {
+  try {
+    const stored = Number(localStorage.getItem('readbox-daily-goal'))
+    if (validGoal(stored)) goal.value = stored
+  } catch { /* The default goal also works with storage disabled. */ }
   void restorePage()
   window.addEventListener('pageshow', pageShown)
   window.addEventListener('popstate', handleBack)
@@ -219,6 +292,7 @@ onUnmounted(() => {
           <strong>ReadBox</strong>
         </button>
         <nav aria-label="书房导航">
+          <button class="quiet" @click="jumpToTrend">足迹</button>
           <button class="quiet" @click="collection?.scrollIntoView()">书架</button>
         </nav>
         <button class="icon" aria-label="进度同步" title="进度同步" @click="showDialog(undefined, true)"><Cloud /></button>
@@ -235,7 +309,7 @@ onUnmounted(() => {
         <button class="icon" aria-label="关闭提示" @click="notice = ''"><X /></button>
       </p>
       <div class="shelf-bento">
-        <section v-if="loaded" class="feature">
+        <div v-if="loaded" class="feature-frame"><section v-tilt class="feature">
           <div class="feature-copy">
             <span class="kicker">
               <BookOpen :size="15" />
@@ -258,10 +332,10 @@ onUnmounted(() => {
           <div class="feature-art">
             <BookCover :title="featured?.title || '书页之间'" :cover="featured?.cover" />
           </div>
-        </section>
+        </section></div>
         <div v-else class="feature-placeholder" role="status">
           <span>{{ notice ? '无法读取本机书架' : '正在读取书架…' }}</span>
-          <i v-if="!notice" aria-hidden="true"></i>
+          <i v-if="!notice" class="skeleton" aria-hidden="true"></i>
           <button v-else @click="refresh">重试</button>
         </div>
         <button class="import-tile" :disabled="busy" @click="picker?.click()">
@@ -269,6 +343,7 @@ onUnmounted(() => {
           <strong>{{ busy ? '正在导入…' : '导入 EPUB' }}</strong>
           <small>选择文件或拖入书房</small>
         </button>
+        <ReadingTrend :goal="goal" @edit-goal="showShelfPanel('goal', $event)" />
       </div>
       <section ref="collection" class="collection" aria-label="本地书架">
         <div class="collection-head">
@@ -302,16 +377,17 @@ onUnmounted(() => {
           </button>
         </nav>
         <div v-if="visible.length" class="book-grid">
-          <article v-for="book in visible" :key="book.id" class="book-card">
+          <article v-for="(book, i) in visible" :id="'shelf-' + book.id" :key="book.id" class="book-card" :style="{ '--entry-delay': Math.min(i, 8) * 32 + 'ms' }">
             <button class="book-main" @click="openReader(book)">
               <BookCover :cover="book.cover" :title="book.title" />
               <span>
-                <strong>{{ book.title }}</strong>
+                <strong><MarqueeTitle :text="book.title" :focusable="false" /></strong>
                 <small>{{ book.author }}</small>
                 <small>{{ book.lastRead ? '已读 ' + book.progress + '%' : '未读' }}</small>
               </span>
             </button>
             <div class="card-actions">
+              <button class="detail-link" @click="showShelfPanel('details', ($event.currentTarget as HTMLElement).closest('article')!, book)"><Info />书籍详情</button>
               <button
                 class="icon"
                 :aria-label="book.favorite ? '取消收藏' : '收藏'"
@@ -347,5 +423,31 @@ onUnmounted(() => {
       </template>
       <button v-if="deleting" @click="modal?.close()">取消</button>
     </dialog>
+    <ShelfPanel v-if="panel" ref="shelfPanel" :source="source" :title="panel === 'goal' ? '每日阅读目标' : '书籍详情'" @dismiss="dismissPanel" @closed="panel = undefined">
+      <form v-if="panel === 'goal'" data-reveal class="goal-form" @submit.prevent="saveGoal">
+        <label for="daily-goal">每天想读多少分钟？</label>
+        <input id="daily-goal" v-model="draftGoal" required type="number" min="1" max="1440" step="1" inputmode="numeric" />
+        <div class="goal-options" aria-label="常用目标">
+          <button v-for="n in [10, 20, 30, 60]" :key="n" type="button" :aria-pressed="draftGoal === n" @click="draftGoal = n">{{ n }} 分钟</button>
+        </div>
+        <p v-if="goalError" role="alert">{{ goalError }}</p>
+        <button type="submit" class="primary">保存目标</button>
+      </form>
+      <template v-else-if="detail">
+        <div class="detail-heading">
+          <BookCover :cover="detail.cover" :title="detail.title" />
+          <div data-reveal><h3>{{ detail.title }}</h3><small>{{ detail.author }}</small></div>
+        </div>
+        <div data-reveal>
+          <dl class="detail-facts">
+            <dt>读到</dt><dd>{{ detail.chapter || '尚未记录章节' }}</dd>
+            <dt>阅读进度</dt><dd>{{ detail.progress }}%</dd>
+            <dt>本书累计</dt><dd>{{ duration(detail.readingMs || 0) }}</dd>
+            <dt>书摘</dt><dd>{{ detail.marks.length }} 条</dd>
+          </dl>
+          <button class="primary" @click="openReader(detail)">{{ detail.lastRead ? '接着读' : '开始阅读' }}<ArrowRight /></button>
+        </div>
+      </template>
+    </ShelfPanel>
   </div>
 </template>

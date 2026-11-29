@@ -12,6 +12,8 @@
 | [Thorium](https://thorium.edrlab.org/en/) | 首要阅读操作兼顾键盘和触屏 | 键盘翻页、查找快捷键、具名按钮、可用 Esc 关闭的工具面板 |
 | [KOReader](https://koreader.rocks/user_guide/) | 保留出版样式并允许覆盖，阅读笔记可带走 | 默认保留书内字体和行距，支持 Markdown 书摘 |
 | [calibre](https://manual.calibre-ebook.com/viewer.html) | 书内检索、书签与位置恢复 | 导入单本直接打开，书房一键续读，跨章搜索后可返回跳转前的位置 |
+| [Apple 图书阅读目标](https://support.apple.com/en-ca/guide/iphone/iph6013e96f4/ios) | 按日查看阅读分钟数，自定每天想读多久 | 在书房目标胶囊里调整分钟数，达标后显示完成状态 |
+| [KOReader 统计插件](https://github.com/koreader/koreader/blob/master/plugins/statistics.koplugin/main.lua) | 按日回顾阅读记录，也能查看单书统计 | 阅读足迹按设备本地日期汇总，同一书架里的单书详情展示章节、进度、累计时长和书摘数 |
 
 当前优先级是打开一本书、舒适阅读、留下想法和下次接着读。跨设备续读可通过 WebDAV 同步每本书的 CFI。双书对照和跨库回顾属于后续候选。
 

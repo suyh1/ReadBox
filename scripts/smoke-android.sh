@@ -79,6 +79,11 @@ print("Edge-to-edge GeckoView:", match[1])' "$screen"
 
 wait_control '我的书房'
 check_edge_to_edge
+wait_control '足迹' tap
+wait_control '设置每日阅读目标' tap
+wait_control '保存目标'
+adb shell input keyevent KEYCODE_BACK
+wait_control '返回书房顶部' tap
 wait_control '开始阅读' tap
 wait_control '窗边的一页'
 check_edge_to_edge

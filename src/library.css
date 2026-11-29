@@ -155,12 +155,49 @@
 .empty svg { width: 24px; height: 24px; margin-bottom: 2px; stroke-width: 1.4; }
 .empty p { font-size: .95rem; }
 .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
-.book-card { display: flex; padding: 12px; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.book-card { display: grid; grid-template-rows: 1fr auto; padding: 12px; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
 .book-main { flex: 1; min-width: 0; justify-content: flex-start; text-align: start; border: 0; background: transparent; padding: 0; gap: 14px; }
 .book-main .cover { width: 64px; flex: none; }
 .book-main > span:last-child { min-width: 0; }
 .book-main strong, .book-main small { display: block; overflow-wrap: anywhere; margin: 4px 0; }
-.book-card .card-actions { flex-direction: column; justify-content: center; gap: 0; }
+.book-card .card-actions { border-top: 1px solid var(--line); padding-top: 4px; gap: 0; }
+.card-actions .detail-link { margin-right: auto; font-size: .8rem; color: var(--accent); border: 0; background: transparent; }
+.book-main strong { line-height: 1.4; }
+.feature-frame { position: relative; isolation: isolate; min-width: 0; border-radius: 22px; padding: 2px; background: conic-gradient(from var(--rim-angle), #53667d, #c5bfd6, #778aa4, #504d67, #53667d); }
+.feature-frame::before { content: ''; position: absolute; z-index: -1; pointer-events: none; inset: 55% 8% -4px; background: linear-gradient(100deg, #687993, #9786a2); filter: blur(12px); opacity: .34; border-radius: inherit; }
+.feature-frame .feature { height: 100%; }
+.feature::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at var(--light-x) var(--light-y), #ffffff26, transparent 48%), linear-gradient(118deg, transparent 32%, #fff2 48%, transparent 59%);
+  background-size: 100% 100%, 200% 100%; background-position: center, var(--light-x) center; }
+@property --rim-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+@media (prefers-reduced-motion: no-preference) {
+  .feature { transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition: transform 460ms linear(0,.37,.82,1.03,1.055,1.018,.995,1); }
+  .feature.tracking { transition: transform 100ms ease-out; }
+  .feature::after { transition: opacity 220ms; }
+  .feature.tracking::after { opacity: 1; }
+  .feature-frame { animation: rim-turn 7s ease-in-out 1; }
+  .feature-frame:is(:hover, :focus-within) { animation: rim-track 5s linear infinite; }
+  @keyframes rim-turn { to { --rim-angle: 360deg; } }
+  @keyframes rim-track { to { --rim-angle: 360deg; } }
+  .feature-frame::before { animation: glow-breathe 3s ease-in-out 2 alternate; }
+  .feature-frame:is(:hover, :focus-within)::before { animation-iteration-count: infinite; }
+  @keyframes glow-breathe { to { opacity: .55; transform: scaleX(1.055); filter: blur(17px); } }
+  .book-card { animation: shelf-arrive 420ms var(--entry-delay, 0ms) linear(0,.42,.82,1.025,1.04,1.01,1) backwards; }
+  @keyframes shelf-arrive { from { opacity: 0; translate: 0 10px; } }
+  .skeleton { background: linear-gradient(100deg, var(--soft) 20%, var(--line) 45%, var(--soft) 70%); background-size: 250% 100%; animation: skeleton-pass 1.5s ease-in-out infinite; }
+  @keyframes skeleton-pass { to { background-position: -165% 0; } }
+}
+.goal-form { display: grid; gap: 12px; }
+.goal-form label { margin: 0; }
+.goal-form input { width: 100%; }
+.goal-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.goal-options button { margin: 0; font-size: .85rem; padding-inline: 8px; }
+.detail-heading { display: grid; grid-template-columns: 85px minmax(0,1fr); gap: 18px; align-items: center; }
+.detail-heading h3 { font: 600 1.4rem/1.4 var(--serif); margin: 0 0 4px; overflow-wrap: anywhere; }
+.detail-facts { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px 20px; border-block: 1px solid var(--line); padding-block: 14px; }
+.detail-facts dt { color: var(--muted); }
+.detail-facts dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
 @media (max-width: 650px) {
   .topbar, .shelf { width: calc(100% - 32px); }
   .shelf-bento { grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 16px 0 24px; }
