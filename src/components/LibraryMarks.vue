@@ -19,7 +19,8 @@ watch(query, () => { limit.value = 50 })
 </script>
 <template>
   <section class="library-marks" aria-label="全库书摘">
-    <input v-model="query" type="search" aria-label="搜索全库书摘" placeholder="搜索摘录、笔记、章节、书名或作者" />
+    <label for="library-mark-search">搜索全库书摘</label>
+    <input id="library-mark-search" v-model="query" type="search" placeholder="摘录、笔记、章节、书名或作者" />
     <p class="marks-count" role="status">{{ matches.length ? matches.length + ' 条书摘' : query.trim() ? '没有符合条件的书摘' : '书库里还没有书摘' }}</p>
     <button v-for="{ book, mark } in matches.slice(0, limit)" :key="book.id + (mark.revision || mark.kind + mark.cfi)"
       class="library-mark" @click="$emit('open', book, mark.cfi)">

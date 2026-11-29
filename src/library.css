@@ -134,6 +134,7 @@
 .collection-view button { background: transparent; border: 0; border-radius: 0; border-bottom: 2px solid transparent; }
 .collection-view button[aria-pressed='true'] { background: transparent; border-bottom-color: var(--accent); }
 .library-marks { margin-top: 14px; }
+.library-marks label { display: block; margin-bottom: 6px; font-size: .85rem; color: var(--muted); }
 .library-marks input { width: min(100%, 32rem); }
 .marks-count { margin-block: 12px; color: var(--muted); font-size: .85rem; }
 .library-mark { display: grid; justify-content: stretch; text-align: start; gap: 6px; padding: 14px 6px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; width: 100%; overflow-wrap: anywhere; }

@@ -125,4 +125,4 @@ wait_control '全库书摘' tap
 wait_control '书签' tap
 wait_control '清晨，光从窗框的左侧落下来'
 adb shell input keyevent KEYCODE_BACK
-wait_control '搜索全库书摘'
+wait_control '窗边的一页 书签'
