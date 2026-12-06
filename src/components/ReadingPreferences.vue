@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { defaults, textStyles, typography, type ReaderPreferences } from '../reader/preferences'
+import { defaults, marginSides, maxPageMargin, textStyles, typography, type ReaderPreferences } from '../reader/preferences'
 
 const prefs = defineModel<ReaderPreferences>({ required: true })
 const props = defineProps<{
@@ -10,10 +10,18 @@ const props = defineProps<{
 const styles = computed(() => textStyles(prefs.value))
 const advanced = ref(false)
 const fields = computed(() => typography.filter(field =>
-  (advanced.value || field.key === 'font' || field.key === 'spacing') && (props.desktop || field.key !== 'width')))
+  (advanced.value || field.key === 'font' || field.key === 'spacing') &&
+  (props.desktop || (field.key !== 'width' && field.key !== 'margin'))))
+// Show the thumb's value while dragging and repaginate once on release.
+const draftMargins = ref({ ...prefs.value.pageMargins })
+function resetMargins() {
+  prefs.value.pageMargins = { ...defaults.pageMargins }
+  draftMargins.value = { ...defaults.pageMargins }
+}
 function restoreTypography() {
   prefs.value.size = defaults.size
   for (const { key } of typography) prefs.value[key] = defaults[key]
+  if (!props.desktop) resetMargins()
 }
 </script>
 <template>
@@ -48,6 +56,17 @@ function restoreTypography() {
       <button class="quiet" :aria-expanded="advanced" @click="advanced = !advanced">{{ advanced ? '收起精细排版' : '精细排版' }}</button>
       <button class="quiet" @click="restoreTypography">恢复默认排版</button>
     </div>
+  </fieldset>
+  <fieldset v-if="!desktop" class="setting-list page-margins">
+    <legend>页边距</legend>
+    <small>在屏幕安全区内增加留白，可避开摄像头和圆角。</small>
+    <label v-for="side in marginSides" :key="side.key" class="setting-row size-row">{{ side.label }}
+      <span><input v-model.number="draftMargins[side.key]" type="range" min="0" :max="maxPageMargin"
+        :aria-label="side.label" :aria-valuetext="draftMargins[side.key] + ' 像素'"
+        @change="prefs.pageMargins[side.key] = draftMargins[side.key]" />
+        <output>{{ draftMargins[side.key] }} px</output></span>
+    </label>
+    <div class="type-actions"><button class="quiet" @click="resetMargins">恢复默认页边距</button></div>
   </fieldset>
   <fieldset class="setting-list">
     <legend>翻页</legend>

@@ -1,7 +1,16 @@
+export const marginSides = [
+  { key: 'top', label: '上边距' }, { key: 'bottom', label: '下边距' },
+  { key: 'left', label: '左边距' }, { key: 'right', label: '右边距' },
+] as const
+export const maxPageMargin = 80
+export function horizontalMargin(preset: string) {
+  return preset === '紧凑' ? 0 : preset === '宽松' ? 18 : 6
+}
 export const defaults = {
   theme: '跟随系统', width: '标准', size: 100, font: '书籍原样', spacing: '原书',
   paragraph: '原书', tracking: '原书', indent: '原书', align: '原书', margin: '标准',
   flow: 'paginated', animation: '淡入淡出',
+  pageMargins: { top: 4, bottom: 4, left: 6, right: 6 },
 }
 export type ReaderPreferences = typeof defaults
 
@@ -17,11 +26,16 @@ export const typography = [
 ] as const
 
 export function readPreferences(desktop: boolean): ReaderPreferences {
-  const prefs = { ...defaults }
+  const prefs = { ...defaults, pageMargins: { ...defaults.pageMargins } }
   try {
     const saved = JSON.parse(localStorage.getItem('reader-preferences') || '{}')
     for (const { key, choices } of typography) {
       if ((choices as readonly string[]).includes(saved[key])) prefs[key] = saved[key]
+    }
+    prefs.pageMargins.left = prefs.pageMargins.right = horizontalMargin(prefs.margin)
+    for (const { key } of marginSides) {
+      const value = saved.pageMargins?.[key]
+      if (Number.isFinite(value)) prefs.pageMargins[key] = Math.max(0, Math.min(maxPageMargin, Math.round(value)))
     }
     if (['跟随系统', '纸白', '暖纸', '夜读'].includes(saved.theme)) prefs.theme = saved.theme
     if (['无动画', '淡入淡出', '横向揭页'].includes(saved.animation)) prefs.animation = saved.animation

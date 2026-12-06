@@ -301,7 +301,8 @@ dialog button + button {
   width: min(100%, 850px);
   margin: auto;
   height: 100%;
-  padding: calc(4px + env(safe-area-inset-top)) var(--page-inset, 0px) calc(4px + env(safe-area-inset-bottom));
+  padding: calc(var(--page-top) + env(safe-area-inset-top)) var(--page-right)
+           calc(var(--page-bottom) + env(safe-area-inset-bottom)) var(--page-left);
   overflow: clip;
   touch-action: manipulation;
 }
@@ -453,6 +454,7 @@ dialog button + button {
 .size-row > span { display: flex; align-items: center; gap: 8px; }
 .size-row input { width: 100%; min-width: 0; padding: 0; accent-color: var(--accent); }
 .size-row output { min-width: 4ch; text-align: end; font-variant-numeric: tabular-nums; }
+.page-margins output { min-width: 5ch; white-space: nowrap; }
 .display-settings, .display-settings section { display: grid; gap: 8px; }
 .display-settings { gap: 18px; }
 .display-settings section { padding: 14px; border: 1px solid var(--line); border-radius: 14px; }

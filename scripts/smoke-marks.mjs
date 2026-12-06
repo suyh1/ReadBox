@@ -48,12 +48,13 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const close = page => button(page, '关闭面板').click()
 const errors = []
-async function device(options = {}) {
+async function device(options = {}, savedPreferences) {
   const context = await browser.newContext({ viewport: { width: 1120, height: 800 }, ...options })
   const p = await context.newPage()
   p.on('pageerror', e => errors.push(e.message))
   p.setDefaultTimeout(10000)
   await p.goto(origin)
+  if (savedPreferences) await p.evaluate(prefs => localStorage.setItem('reader-preferences', JSON.stringify(prefs)), savedPreferences)
   await button(p, '开始试读').click()
   await p.frameLocator('iframe').getByText('窗边的一页', { exact: true }).waitFor()
   await p.locator('.reader.focused').waitFor()
@@ -138,7 +139,9 @@ async function installLegacyNote(page, copy) {
 }
 try {
   const phone = await device({ viewport: { width: 400, height: 869 }, isMobile: true, hasTouch: true,
-    userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36' })
+    userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36' }, { margin: '宽松' })
+  const screen = await phone.context().newCDPSession(phone)
+  await screen.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 24, bottom: 8 } })
   async function tapPage(fraction) {
     // The footnote can land at mid-screen with the CI runner's fonts. Tap ordinary page content.
     const point = await phone.waitForFunction(fraction => {
@@ -161,6 +164,7 @@ try {
   assert.equal(await button(phone, '下一页').count(), 0)
   assert.equal(await button(phone, '上一页').count(), 0)
   const normalBounds = await phone.locator('.viewport').boundingBox()
+  assert.deepEqual(normalBounds, { x: 18, y: 28, width: 364, height: 829 })
   const currentPage = await phone.locator('.page-info small').textContent()
   await tapPage(.5)
   await phone.locator('.reader.focused').waitFor()
@@ -171,6 +175,11 @@ try {
   await button(phone, '阅读设置').click()
   assert.deepEqual(await phone.locator('.viewport').boundingBox(), normalBounds)
   assert.equal(await phone.locator('.page-info small').textContent(), currentPage)
+  for (const [label, key] of [['上边距', 'ArrowRight'], ['下边距', 'ArrowLeft'], ['左边距', 'ArrowLeft'], ['右边距', 'ArrowRight']]) {
+    await phone.getByRole('slider', { name: label }).press(key)
+  }
+  const portraitBounds = { x: 17, y: 29, width: 364, height: 829 }
+  assert.deepEqual(await phone.locator('.viewport').boundingBox(), portraitBounds)
   await phone.getByLabel('翻页动画').selectOption('横向揭页')
   await button(phone, '精细排版').click()
   await phone.getByLabel('首行缩进').selectOption('两字')
@@ -189,6 +198,7 @@ try {
   const pageNumber = n => phone.waitForFunction(n =>
     document.querySelector('.page-info small')?.textContent.trim().startsWith(n + ' / 8'), n)
   await pageNumber(1)
+  assert.deepEqual(await phone.locator('.viewport').boundingBox(), portraitBounds)
   await tapPage(.85)
   await pageNumber(2)
   await tapPage(.85)
@@ -198,10 +208,18 @@ try {
   await tapPage(.5)
   await button(phone, '阅读设置').click()
   assert.equal(await phone.getByLabel('翻页动画').inputValue(), '横向揭页')
+  await phone.getByRole('slider', { name: '上边距' }).press('End')
+  assert.deepEqual(await phone.locator('.viewport').boundingBox(), { x: 17, y: 104, width: 364, height: 754 })
+  await pageNumber(2)
   await phone.emulateMedia({ reducedMotion: 'reduce' })
   await phone.locator('select[aria-label="翻页动画"]:disabled').waitFor()
   await phone.getByLabel('阅读方式').selectOption('scrolled-doc')
   assert.equal(await phone.getByLabel('翻页动画').count(), 0)
+  await phone.setViewportSize({ width: 740, height: 400 })
+  await screen.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, right: 0, bottom: 0, left: 32 } })
+  assert.deepEqual(await phone.locator('.viewport').boundingBox(), { x: 49, y: 80, width: 672, height: 317 })
+  await button(phone, '恢复默认页边距').click()
+  assert.deepEqual(await phone.locator('.viewport').boundingBox(), { x: 38, y: 4, width: 696, height: 392 })
   await close(phone)
   const scrollBounds = await phone.locator('.viewport').boundingBox()
   await button(phone, '收起阅读工具').click()

@@ -23,7 +23,7 @@ import { changeMarks, markChanges, versionedBook, type MarkChange } from '../rea
 import { duration, useReadingTime } from '../reader/reading-time'
 import SyncSettings from './SyncSettings.vue'
 import ReadingPreferences from './ReadingPreferences.vue'
-import { readPreferences, textStyles } from '../reader/preferences'
+import { defaults, horizontalMargin, readPreferences, textStyles } from '../reader/preferences'
 import MarqueeTitle from './MarqueeTitle.vue'
 import { ExtensionChapterView } from '../reader/extension-view'
 import {
@@ -196,6 +196,16 @@ function pinSidebar() {
 }
 
 const prefs = ref(readPreferences(desktopPages))
+const pagePadding = computed(() => {
+  const horizontal = horizontalMargin(prefs.value.margin)
+  const { top, bottom, left, right } = desktopPages
+    ? { ...defaults.pageMargins, left: horizontal, right: horizontal }
+    : prefs.value.pageMargins
+  return {
+    '--page-top': top + 'px', '--page-bottom': bottom + 'px',
+    '--page-left': left + 'px', '--page-right': right + 'px',
+  }
+})
 const excerpt = ref<string[]>([])
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const reducedMotion = ref(motion.matches)
@@ -888,7 +898,7 @@ onBeforeUnmount(() => {
     <div
       class="reading-area"
       :class="{ spread: spreadVisible }"
-      :style="{ maxWidth: maxReadingWidth + 'px', '--page-inset': (prefs.margin === '紧凑' ? 0 : prefs.margin === '宽松' ? 18 : 6) + 'px' }"
+      :style="{ maxWidth: maxReadingWidth + 'px', ...pagePadding }"
       @click="tapReadingArea($event.clientX)"
     >
       <div ref="viewport" class="viewport"></div>
