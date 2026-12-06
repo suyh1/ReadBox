@@ -1,26 +1,27 @@
 :root {
   color-scheme: light dark;
-  font-family: Inter, 'Noto Sans CJK SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --page: #f3f3f5;
-  --panel: #fefefd;
-  --ink: #242630;
-  --muted: #626673;
-  --line: #d9dae1;
-  --accent: #424e68;
-  --soft: #e8eaf0;
-  --glass: rgba(252, 252, 253, 0.96);
-  --serif: 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --serif: "Noto Serif CJK SC", "Songti SC", SimSun, Georgia, serif;
+  font-family: var(--sans);
+  --page: #f9f8f5;
+  --rail: #eeedf2;
+  --panel: #fffefa;
+  --ink: #24243a;
+  --muted: #626176;
+  --line: #dcdbe2;
+  --accent: #484583;
+  --on-accent: #fff;
+  --selection: #deddf1;
+  --soft: #efedf5;
+  --danger: #963c3c;
+  --glass: rgb(255 254 250 / .97);
+  accent-color: var(--accent);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #1c1d23;
-    --panel: #272930;
-    --ink: #f0eff3;
-    --muted: #b8bac5;
-    --line: #42444e;
-    --accent: #c2cde2;
-    --soft: #383d4b;
-    --glass: rgba(39, 41, 48, 0.96);
+    --page: #1b1b24; --rail: #20202c; --panel: #292935; --ink: #f1eff7; --muted: #bebbcf;
+    --accent: #c1bdf9; --on-accent: #242342; --selection: #393651; --soft: #343441;
+    --line: #454352; --danger: #ffb4af; --glass: rgb(41 41 53 / .97);
   }
 }
 * {
@@ -65,7 +66,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0.45rem 0.85rem;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -158,8 +159,8 @@ small {
   color: var(--muted);
 }
 .icon {
-  width: 42px;
-  min-width: 42px;
+  width: 44px;
+  min-width: 44px;
   padding: 0;
   background: transparent;
   border-color: transparent;
@@ -169,8 +170,6 @@ small {
   color: var(--accent);
 }
 .heading,
-.collection-head,
-.card-actions,
 .reader-bar,
 .reader-tools,
 .page-info,
@@ -192,9 +191,9 @@ h1 {
   line-height: 1.25;
 }
 .primary {
-  background: #414b61;
-  border-color: #414b61;
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
   padding-inline: 1.05rem;
 }
@@ -210,7 +209,7 @@ button[aria-pressed='true'], button[aria-current='location'] { background: var(-
   overflow-wrap: anywhere;
 }
 .notice {
-  margin-top: 15px;
+  margin: 12px 0;
 }
 dialog {
   color: var(--ink);
@@ -269,12 +268,25 @@ dialog button + button {
   padding: 8px max(3vw, 12px);
   padding-top: max(8px, env(safe-area-inset-top));
 }
-.reader-bar .marquee {
-  flex: 1;
-  text-align: center;
-  font-family: var(--serif);
-  font-weight: 600;
+.reader-bar { gap: 6px; }
+.reader-title { min-width: 0; flex: 1; display: grid; gap: 2px; padding-inline: 10px; }
+.reader-title .marquee { font: 600 1.08rem/1.4 var(--serif); }
+.reader-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-bar > .quiet:first-child { border-radius: 99px; background: var(--soft); color: var(--accent); }
+.page-info .chapter-readout { display: grid; text-align: start; gap: 2px; }
+.chapter-readout b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.chapter-readout small { font-variant-numeric: tabular-nums; }
+.reading-progress { height: 2px; position: absolute; inset: 0 auto auto 0; z-index: 2; background: var(--accent); pointer-events: none; }
+.reader-footer { padding-inline: 10px; }
+.reader-tools { flex-wrap: wrap; }
+.reader-tools button:hover, .reader-tools button[aria-pressed=true] { background: var(--soft); }
+@media (max-width: 500px) {
+  .reader-title small { display: none; }
+  .reader-bar { flex-wrap: wrap; }
+  .reader-bar .return-position { order: 2; }
+  .reader-title { padding-inline: 3px; }
 }
+
 .reader-bar > button { flex-shrink: 0; }
 .reading-area {
   min-width: 0;
@@ -327,6 +339,7 @@ dialog button + button {
   white-space: nowrap;
 }
 .reader-tools button {
+  border-radius: 12px;
   font-size: 0.85rem;
   padding: 0.4rem 0.65rem;
 }
@@ -334,7 +347,7 @@ dialog button + button {
   margin: auto max(20px, env(safe-area-inset-right)) auto auto;
   max-height: min(86dvh, 760px);
 }
-.settings-dialog, .reader-dialog {
+.reader-dialog {
   --panel-inset: clamp(16px, 3vw, 24px);
   padding: 0 var(--panel-inset) var(--panel-inset);
   scroll-padding-block: 64px 16px;
@@ -390,7 +403,7 @@ dialog button + button {
 .paper-choices {
   margin: 0; padding: 0; min-width: 0; border: 0;
 }
-.paper-choices legend, .display-settings h3 {
+.paper-choices legend, .setting-list legend, .display-settings h3 {
   margin: 0 0 8px; padding: 0; font-size: .92rem; font-weight: 600;
 }
 .paper-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -404,7 +417,7 @@ dialog button + button {
   border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent);
   background: linear-gradient(90deg, #fcfbf8 50%, #22242a 50%);
 }
-.setting-list { padding-inline: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.setting-list { margin: 0; min-width: 0; padding: 2px 12px 5px; border: 1px solid var(--line); border-radius: 14px; }
 .setting-row {
   display: grid; grid-template-columns: minmax(5ch, 1fr) minmax(0, 9rem);
   align-items: center; gap: 8px; min-height: 52px; margin: 0; font-size: .92rem;
@@ -417,7 +430,7 @@ dialog button + button {
 .size-row output { min-width: 4ch; text-align: end; font-variant-numeric: tabular-nums; }
 .display-settings, .display-settings section { display: grid; gap: 8px; }
 .display-settings { gap: 18px; }
-.display-settings section + section { border-top: 1px solid var(--line); padding-top: 16px; }
+.display-settings section { padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
 .display-settings h3, .display-settings p { margin: 0; }
 .display-settings .data-directory { overflow-wrap: anywhere; user-select: text; }
 .display-settings p, .display-settings small { font-size: .86rem; line-height: 1.6; color: var(--muted); }
@@ -534,7 +547,7 @@ dialog button + button {
     min-width: 0;
     flex: 1;
     padding-inline: 1px;
-    white-space: nowrap;
+    white-space: normal;
   }
   .selection-tools {
     bottom: 115px;
@@ -562,7 +575,6 @@ dialog button + button {
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .topbar,
   .reader-bar,
   .reader-footer {
     background: var(--panel);
@@ -575,7 +587,9 @@ dialog button + button {
   --muted: #b8bac5;
   --line: #454752;
   --glass: #292b33;
-  --accent: #c2cde2;
+  --accent: #c1bdf9;
+  --on-accent: #242342;
+  --selection: #393651;
   --soft: #3a3f4f;
 }
 .reading-area {
@@ -613,21 +627,21 @@ dialog button + button {
   font-variant-numeric: tabular-nums;
 }
 .time-stats dd { margin: 0; font-weight: 600; }
-.settings-dialog { width: min(500px, 94vw); max-height: 90dvh; }
 .sync-settings { container-type: inline-size; display: grid; gap: 18px; margin-top: 12px; }
 .sync-settings fieldset {
   display: grid; min-width: 0; gap: 10px; border: 0; margin: 0; padding: 0;
 }
+.sync-settings > fieldset + fieldset { padding-top: 10px; border-top: 1px solid var(--line); }
 .sync-settings legend { font-weight: 650; color: var(--accent); padding: 0 0 6px; }
 .sync-settings label, .sync-password {
   display: grid; justify-content: stretch; gap: 4px; margin: 0; min-height: 0; font-size: .88rem;
 }
-.sync-settings input { width: 100%; min-width: 0; min-height: 42px; }
+.sync-settings input { width: 100%; min-width: 0; min-height: 44px; }
 .sync-choice legend { color: var(--ink); font-size: .88rem; font-weight: normal; padding-bottom: 4px; }
 .sync-segments { display: flex; gap: 2px; padding: 3px; background: var(--soft); border-radius: 10px; }
 .sync-segments label { position: relative; flex: 1; min-width: 0; }
 .sync-segments input { position: absolute; inset: 0; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
-.sync-segments span { display: grid; place-items: center; min-height: 42px; padding: 0 4px; text-align: center; color: var(--muted); border-radius: 7px; }
+.sync-segments span { display: grid; place-items: center; min-height: 44px; padding: 0 4px; text-align: center; color: var(--muted); border-radius: 7px; }
 .sync-segments input:checked + span { color: var(--ink); background: var(--panel); font-weight: 600; box-shadow: 0 1px 4px #24263824; }
 .sync-segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sync-segments input:disabled + span { opacity: .6; }
@@ -644,12 +658,6 @@ dialog button + button {
 .sync-actions { padding-top: 12px; border-top: 1px solid var(--line); }
 .sync-actions button { margin: 0; }
 .sync-settings .sync-status { margin: -8px 0 0; color: var(--accent); font-size: .88rem; overflow-wrap: anywhere; }
-@media (max-width: 600px) {
-  .settings-dialog {
-    width: 100%; max-width: none; margin: auto 0 0; border-radius: 20px 20px 0 0;
-    padding: 0 max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-  }
-}
 .preferences summary {
   cursor: pointer; padding: 12px 0; color: var(--accent); border-block: 1px solid var(--line);
   font-size: .92rem; font-weight: 600;
@@ -667,3 +675,8 @@ dialog button + button {
 .dock-tabs button { flex: 1; border: 0; }
 .reader-sidebar-body { padding: 12px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .reader-sidebar-body .toc-list { margin-top: 0; }
+
+@media (prefers-contrast: more) {
+  :root { --line: var(--muted); }
+  :focus-visible { outline-width: 3px; }
+}

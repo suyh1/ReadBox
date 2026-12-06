@@ -48,7 +48,7 @@ try {
   await page.frameLocator('iframe').locator('p').first().waitFor()
   await page.getByRole('button', { name: '加书签', exact: true }).click()
   await page.getByRole('button', { name: '已加书签' }).waitFor()
-  await page.getByRole('button', { name: '书架', exact: true }).click()
+  await page.getByRole('button', { name: '返回书房', exact: true }).click()
   await page.getByRole('button', { name: '桌面设置' }).click()
   await page.evaluate(async () => {
     localStorage.setItem('reader-preferences', JSON.stringify({ theme: 'sepia' }))

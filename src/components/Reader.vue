@@ -36,7 +36,7 @@ import {
 } from '../reader/epub'
 import { readFile, updateBook, type Mark, type ShelfBook } from '../reader/library'
 
-const props = defineProps<{ record: ShelfBook; targetCfi?: string }>()
+const props = defineProps<{ record: ShelfBook; returnTo: string; targetCfi?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const viewport = ref<HTMLElement>()
 const backButton = ref<HTMLButtonElement>()
@@ -754,12 +754,11 @@ onBeforeUnmount(() => {
     :style="{ '--paper': colors[0], '--print': colors[1] }"
   >
     <header class="reader-bar">
-      <button ref="backButton" class="quiet" @click="emit('close')">
-        <ArrowLeft />
-        书架
+      <button ref="backButton" class="quiet" :aria-label="'返回' + returnTo" @click="emit('close')">
+        <ArrowLeft />{{ returnTo }}
       </button>
       <button v-if="beforeJump" class="quiet return-position" @click="undoJump">返回跳转前</button>
-      <MarqueeTitle :text="record.title" />
+      <div class="reader-title"><MarqueeTitle :text="record.title" /><small>{{ record.author }}</small></div>
       <button v-if="desktopPages && wideWindow" class="icon" :aria-pressed="pinned" :aria-label="pinned ? '收起常驻侧栏' : '固定侧栏'" :title="pinned ? '收起常驻侧栏' : '固定侧栏'" @click="pinSidebar"><PanelRight /></button>
       <button class="icon" title="阅读时长" aria-label="阅读时长" @click="showPanel('阅读时长')"><Clock3 /></button>
       <button class="icon" title="专注阅读" aria-label="专注阅读" @click="focus = true"><Maximize /></button>
@@ -770,6 +769,7 @@ onBeforeUnmount(() => {
       :style="{ maxWidth: maxReadingWidth + 'px' }"
       @click="turnAtDesktopEdge($event.clientX)"
     >
+      <i v-if="location" class="reading-progress" aria-hidden="true" :style="{ width: percent + '%' }"></i>
       <div ref="viewport" class="viewport"></div>
       <p v-if="loading" role="status" class="reader-message">正在排版…</p>
     </div>
@@ -803,8 +803,8 @@ onBeforeUnmount(() => {
         >
           <ChevronLeft />
         </button>
-        <span>
-          {{ chapter }}
+        <span class="chapter-readout">
+          <b>{{ chapter }}</b>
           <small v-if="location">
             {{ visiblePages }} / {{ location.start.displayed.total }} · {{ percent }}%
           </small>
@@ -934,7 +934,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </fieldset>
-        <div class="setting-list">
+        <fieldset class="setting-list">
+          <legend>文字排版</legend>
           <label class="setting-row size-row">
             字号
             <span>
@@ -972,6 +973,9 @@ onBeforeUnmount(() => {
               </select>
             </span>
           </label>
+        </fieldset>
+        <fieldset class="setting-list">
+          <legend>翻页</legend>
           <label class="setting-row">
             阅读方式
             <span class="value-picker">
@@ -982,7 +986,7 @@ onBeforeUnmount(() => {
               </select>
             </span>
           </label>
-        </div>
+        </fieldset>
         <small v-if="twoPage && !spreadVisible && location">正文可用宽度达到 {{ minSpreadWidth }} 像素时显示双栏。</small>
         <details><summary>WebDAV 进度同步</summary><SyncSettings /></details>
         <button :disabled="!voices.length" @click="readAloud">

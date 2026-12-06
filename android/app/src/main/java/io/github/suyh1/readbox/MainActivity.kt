@@ -85,7 +85,7 @@ class MainActivity : Activity() {
                 val inReader = libraryUrl?.let { url?.startsWith("$it?book=") } == true
                 val handledBack = reading || panelOpen
                 panelOpen = (inReader && url?.endsWith("#tools") == true) ||
-                    (libraryUrl != null && url == "${libraryUrl}#shelf-panel")
+                    (libraryUrl != null && url?.startsWith("${libraryUrl}#") == true)
                 if (reading != inReader) {
                     reading = inReader
                     updateSystemBars()

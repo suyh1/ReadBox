@@ -127,11 +127,11 @@ defineExpose({ close })
   </dialog>
 </template>
 <style>
-.shelf-panel { padding: 0; overflow: hidden; transform-origin: top left; width: min(460px, 92vw); }
+.shelf-panel { padding: 0; overflow: hidden; transform-origin: top left; width: min(500px, 92vw); }
 .morph-source { opacity: 0; }
 .shelf-panel[open] { display: flex; flex-direction: column; }
-.sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 4px 22px; flex: none; }
-.sheet-content { overflow-y: auto; overscroll-behavior: contain; padding: 8px 22px 22px; }
+.sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 10px 22px; border-bottom: 1px solid var(--line); flex: none; }
+.sheet-content { overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px 22px; }
 .shelf-panel .cover { transform-origin: top left; }
 .shelf-panel .grip { display: none; }
 @media (prefers-reduced-motion: no-preference) {

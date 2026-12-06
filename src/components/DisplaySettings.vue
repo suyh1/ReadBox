@@ -73,7 +73,8 @@ onMounted(async () => {
 </script>
 <template>
   <div v-if="desktop" class="display-settings">
-    <section aria-label="绘制方式">
+    <section aria-labelledby="render-title">
+      <h3 id="render-title">显示</h3>
       <label v-if="settings" class="setting-row">
         启用硬件加速
         <input

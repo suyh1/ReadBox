@@ -78,13 +78,21 @@ print("Edge-to-edge GeckoView:", match[1])' "$screen"
 }
 
 wait_control '我的书房'
+# Exercise the same destinations after a size-class change on the disposable emulator.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+wait_control '返回书房顶部'
+wait_control '书架' tap
+wait_control '搜索书名或作者'
+adb shell settings put system user_rotation 0
+wait_control '搜索书名或作者'
 check_edge_to_edge
 wait_control '足迹' tap
 wait_control '设置每日阅读目标' tap
 wait_control '保存目标'
 adb shell input keyevent KEYCODE_BACK
 wait_control '返回书房顶部' tap
-wait_control '开始阅读' tap
+wait_control '开始试读' tap
 wait_control '窗边的一页'
 check_edge_to_edge
 # Gecko can report the chapter as the entire accessibility root. Tap the actual
@@ -120,9 +128,9 @@ wait_control '1 条书摘'
 wait_control '接着读' tap
 wait_control '清晨，光从窗框的左侧落下来'
 adb shell input keyevent KEYCODE_BACK
-wait_control '书架' tap
-wait_control '全库书摘' tap
+wait_control '我的书房'
+wait_control '书摘' tap
 wait_control '书签' tap
 wait_control '清晨，光从窗框的左侧落下来'
 adb shell input keyevent KEYCODE_BACK
-wait_control '窗边的一页 书签'
+wait_control '搜索全库书摘'
