@@ -103,7 +103,8 @@ check_edge_to_edge
 read -r screen_w screen_h < <(adb exec-out screencap -p | python3 -c '
 import struct, sys
 print(*struct.unpack(">II", sys.stdin.buffer.read()[16:24]))')
-tap_page() { adb shell input tap "$((screen_w * $1 / 100))" "$((screen_h * 78 / 100))"; }
+# The sample's footnote is in the lower part of the first page in immersive mode.
+tap_page() { adb shell input tap "$((screen_w * $1 / 100))" "$((screen_h / 3))"; }
 tap_page 50
 wait_control '清晨，光从窗框的左侧落下来'
 tap_page 88
