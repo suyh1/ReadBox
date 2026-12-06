@@ -83,7 +83,7 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 wait_control '返回书房顶部'
 wait_control '书架' tap
-wait_control '搜索书名或作者'
+wait_control '我的书架'
 adb shell settings put system user_rotation 0
 wait_control '搜索书名或作者'
 check_edge_to_edge
@@ -133,4 +133,5 @@ wait_control '书摘' tap
 wait_control '书签' tap
 wait_control '清晨，光从窗框的左侧落下来'
 adb shell input keyevent KEYCODE_BACK
-wait_control '搜索全库书摘'
+wait_control '全库书摘'
+wait_control '窗边的一页'

@@ -114,6 +114,7 @@
 .empty > svg { width: 32px; height: 32px; color: var(--accent); stroke-width: 1.4; }
 .empty p { font-weight: 600; }
 .empty small { line-height: 1.65; }
+.search-label { display: block; margin-bottom: 7px; color: var(--muted); font-size: .88rem; font-weight: 600; }
 .collection-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; }
 .search { display: flex; align-items: center; gap: 10px; padding-inline: 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); background: var(--panel); }
 .search input { width: 100%; min-height: 44px; border: 0; background: transparent; padding: 7px 0; color: var(--ink); }

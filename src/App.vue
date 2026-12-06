@@ -478,10 +478,11 @@ onUnmounted(() => {
         </section>
       </div>
       <section v-else-if="view === 'shelf'" ref="collection" class="collection" aria-label="本地书架">
+        <label class="search-label" for="shelf-search">搜索书名或作者</label>
         <div class="collection-controls">
           <div class="search">
             <Search />
-            <input v-model="query" type="search" placeholder="搜索书名或作者" aria-label="搜索书名或作者" />
+            <input id="shelf-search" v-model="query" type="search" enterkeyhint="search" />
           </div>
           <label class="value-picker sort">
             <select v-model="order" aria-label="书架排序">

@@ -20,8 +20,9 @@ watch(query, () => { limit.value = 50 })
 </script>
 <template>
   <section class="library-marks" aria-label="全库书摘">
-    <label class="search" for="library-mark-search"><Search />
-    <input id="library-mark-search" v-model="query" aria-label="搜索全库书摘" type="search" placeholder="摘录、笔记、章节、书名或作者" /></label>
+    <label class="search-label" for="library-mark-search">搜索全库书摘</label>
+    <div class="search"><Search />
+    <input id="library-mark-search" v-model="query" type="search" enterkeyhint="search" placeholder="摘录、笔记、章节、书名或作者" /></div>
     <p v-if="matches.length" class="results-count" role="status">{{ matches.length }} 条书摘</p>
     <div v-else class="empty"><NotebookPen /><p>{{ query.trim() ? '没有符合条件的书摘' : '书库里还没有书摘' }}</p>
       <button v-if="query.trim()" @click="query = ''">清除搜索</button><small v-else>阅读时添加书签、划线或笔记，即可在这里回看。</small>
