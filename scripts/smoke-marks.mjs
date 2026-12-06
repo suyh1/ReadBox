@@ -48,8 +48,8 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const close = page => button(page, '关闭面板').click()
 const errors = []
-async function device() {
-  const context = await browser.newContext({ viewport: { width: 1120, height: 800 } })
+async function device(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1120, height: 800 }, ...options })
   const p = await context.newPage()
   p.on('pageerror', e => errors.push(e.message))
   p.setDefaultTimeout(10000)
@@ -135,6 +135,15 @@ async function installLegacyNote(page, copy) {
   }, copy)
 }
 try {
+  const phone = await device({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36' })
+  await button(phone, '下一页').click()
+  await button(phone, '加书签').click()
+  await button(phone, '已加书签').waitFor()
+  await button(phone, '书摘').click()
+  await phone.locator('.mark').getByText('书签 · 折角与余白').waitFor()
+  await phone.context().close()
+
   const a = await device(), b = await device()
   await button(a, '目录').click()
   await button(a, '折角与余白').click()

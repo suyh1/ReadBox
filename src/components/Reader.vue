@@ -43,6 +43,7 @@ const backButton = ref<HTMLButtonElement>()
 const dialog = ref<HTMLDialogElement>()
 const panel = ref('')
 const loading = ref(true)
+const pendingTurns = ref(0)
 const error = ref('')
 const status = ref('')
 const { elapsed, start: startTimer } = useReadingTime(props.record.id, () => {
@@ -389,12 +390,19 @@ function undoJump() {
   beforeJump.value = ''
   void jump(previous, false, false)
 }
-function turn(next: boolean) {
+async function turn(next: boolean) {
   if (loading.value || dialog.value?.open || !rendition) return
   selection.value = undefined
-  void (next ? rendition.next() : rendition.prev()).catch(() => {
+  pendingTurns.value++
+  try {
+    await (next ? rendition.next() : rendition.prev())
+    // epub.js reports the new CFI on the animation frame after next/prev resolves.
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  } catch {
     error.value = '翻页失败，请从目录重新定位。'
-  })
+  } finally {
+    pendingTurns.value--
+  }
 }
 function turnAtDesktopEdge(clientX: number) {
   if (!desktopPages || !viewport.value) return false
@@ -818,7 +826,7 @@ onBeforeUnmount(() => {
           <component :is="tool.icon" />
           {{ tool.name }}
         </button>
-        <button :disabled="!location" :aria-pressed="bookmarked" @click="bookmark">
+        <button :disabled="!location || pendingTurns > 0 || savingMark" :aria-pressed="bookmarked" @click="bookmark">
           <Bookmark />
           {{ bookmarked ? '已加书签' : '加书签' }}
         </button>
