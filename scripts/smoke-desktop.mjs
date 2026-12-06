@@ -376,7 +376,7 @@ try {
     await expectPages([1, 2])
     await page.keyboard.press('ArrowRight')
     await expectPages([3, 4])
-    await button('退出专注').click()
+    await page.mouse.click(500, 300)
     await button('阅读设置').click()
     await page.getByText('WebDAV 进度同步', { exact: true }).click()
     assert.equal(writes, 0)

@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   BookOpen,
   Bookmark,
-  ChevronLeft,
   ChevronRight,
   Clock3,
   List,
@@ -23,6 +22,8 @@ import { openingMarks, openingPosition, scheduleUpload, syncError } from '../rea
 import { changeMarks, markChanges, versionedBook, type MarkChange } from '../reader/marks'
 import { duration, useReadingTime } from '../reader/reading-time'
 import SyncSettings from './SyncSettings.vue'
+import ReadingPreferences from './ReadingPreferences.vue'
+import { readPreferences, textStyles } from '../reader/preferences'
 import MarqueeTitle from './MarqueeTitle.vue'
 import { ExtensionChapterView } from '../reader/extension-view'
 import {
@@ -166,24 +167,15 @@ function pinSidebar() {
   catch { status.value = '侧栏偏好未能保存。' }
 }
 
-const defaults = {
-  theme: '跟随系统',
-  width: '标准',
-  size: 100,
-  font: '书籍原样',
-  spacing: '原书',
-  flow: 'paginated',
+const prefs = ref(readPreferences(desktopPages))
+const excerpt = ref<string[]>([])
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reducedMotion = ref(motion.matches)
+let pageAnimation: Animation | undefined
+function updateMotion() {
+  reducedMotion.value = motion.matches
+  if (motion.matches) pageAnimation?.cancel()
 }
-function readPreferences() {
-  try {
-    const saved = { ...defaults, ...JSON.parse(localStorage.getItem('reader-preferences') || '{}') }
-    if (!desktopPages && saved.flow === 'two-page') saved.flow = 'paginated'
-    return saved as typeof defaults
-  } catch {
-    return { ...defaults }
-  }
-}
-const prefs = ref(readPreferences())
 const twoPage = computed(() => desktopPages && prefs.value.flow === 'two-page')
 const spread = computed(() => twoPage.value ? 'auto' : 'none')
 const flow = computed(() => prefs.value.flow === 'scrolled-doc' ? 'scrolled-doc' : 'paginated')
@@ -262,6 +254,13 @@ function tocAt(start: Location['start']) {
 }
 function showPanel(name: string) {
   focus.value = false
+  if (name === '阅读设置') {
+    const start = location.value?.start
+    const content = (rendition?.getContents() as Contents[] | undefined)?.find(c => c.sectionIndex === start?.index)
+    const node = start && content?.range(start.cfi)?.startContainer
+    const first = node?.parentElement?.closest('p') ?? content?.document.querySelector('p')
+    excerpt.value = [first, first?.nextElementSibling].map(el => el?.textContent?.trim().slice(0, 64) || '').filter(Boolean)
+  }
   if (docked.value && (name === '目录' || name === '书摘')) {
     if (name === '目录' && dockTab.value === name) void revealChapter()
     dockTab.value = name
@@ -348,35 +347,36 @@ function readAloud() {
   dialog.value?.close()
   next()
 }
+const bookStyles = computed(() => textStyles(prefs.value))
 function applyStyle(content: Contents) {
   const p = prefs.value
-  const family = p.font === '宋体' ? 'serif' : p.font === '黑体' ? 'sans-serif' : ''
+  const styles = bookStyles.value
+  const rules = (style: Record<string, string>) => Object.entries(style).map(([k, v]) => k + ':' + v + ' !important').join(';')
   const night = theme.value === '夜读'
   const css =
-    'html,body{background:' +
+    'html,body{touch-action:manipulation;background:' +
     colors.value[0] +
     ' !important;color:' +
     colors.value[1] +
     ' !important}' +
-    (p.size !== 100 ? 'html{font-size:' + p.size + '% !important}body{font-size:1rem !important}' : '') +
-    (family ? 'body,p{font-family:' + family + ' !important}' : '') +
-    (p.spacing !== '原书'
-      ? 'body,p,li{line-height:' + (p.spacing === '舒展' ? '1.95' : '1.55') + ' !important}'
-      : '') +
+    (p.size !== 100 ? 'html{font-size:' + p.size + '% !important}body,p,li{font-size:1rem !important}' : '') +
+    'body,p,li{' + rules(styles.flow) + '}p{' + rules(styles.paragraph) + '}' +
     (night
       ? 'body :is(p,span,div,h1,h2,h3,h4,li,td,a){color:inherit !important;background-color:transparent !important}'
       : '') +
     'img,svg{max-width:100%}'
   void content.addStylesheetCss(css, 'readbox-preferences')
 }
+watch(prefs, value => {
+  try {
+    localStorage.setItem('reader-preferences', JSON.stringify(value))
+  } catch {
+    status.value = '排版偏好未能保存。'
+  }
+}, { deep: true })
 watch(
-  [prefs, systemDark],
-  ([value]) => {
-    try {
-      localStorage.setItem('reader-preferences', JSON.stringify(value))
-    } catch {
-      status.value = '排版偏好未能保存。'
-    }
+  [theme, spread, flow, () => prefs.value.size, bookStyles],
+  () => {
     if (rendition) {
       const current = location.value?.start.cfi
       if (rendition.settings.spread !== spread.value) rendition.spread(spread.value, minSpreadWidth)
@@ -388,7 +388,7 @@ watch(
         })
     }
   },
-  { deep: true, flush: 'post' },
+  { flush: 'post' },
 )
 function relocated(loc: Location) {
   if (disposed || !loc.start?.cfi) return
@@ -444,28 +444,47 @@ function undoJump() {
   beforeJump.value = ''
   void jump(previous, false, false)
 }
-async function turn(next: boolean) {
+let turnQueue = Promise.resolve()
+function turn(next: boolean) {
   if (loading.value || dialog.value?.open || !rendition) return
   selection.value = undefined
+  pageAnimation?.cancel()
   pendingTurns.value++
-  try {
+  turnQueue = turnQueue.then(async () => {
+    if (disposed || !rendition || dialog.value?.open || (next ? location.value?.atEnd : location.value?.atStart)) return
+    const animate = () => !disposed && !reducedMotion.value && !document.hidden && pendingTurns.value === 1 &&
+      flow.value === 'paginated' && prefs.value.animation !== '无动画'
+    const fade = prefs.value.animation === '淡入淡出'
+    if (animate() && fade) {
+      pageAnimation = viewport.value?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 70, fill: 'forwards' })
+      await pageAnimation?.finished.catch(() => {})
+    }
+    if (disposed || !rendition) return
     await (next ? rendition.next() : rendition.prev())
-    // epub.js reports the new CFI on the animation frame after next/prev resolves.
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  } catch {
+    pageAnimation?.cancel()
+    if (animate()) {
+      // Clipping changes only paint. epub.js measures live text geometry for pagination and bookmarks.
+      const frames = fade ? [{ opacity: 0 }, { opacity: 1 }] : [
+        { clipPath: next ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' },
+      ]
+      pageAnimation = viewport.value?.animate(frames, { duration: fade ? 130 : 170, easing: 'ease-out' })
+      await pageAnimation?.finished.catch(() => {})
+    }
+  }).catch(() => {
     error.value = '翻页失败，请从目录重新定位。'
-  } finally {
+  }).finally(() => {
+    pageAnimation = undefined
     pendingTurns.value--
-  }
+  })
 }
-function turnAtDesktopEdge(clientX: number) {
-  if (!desktopPages || !viewport.value) return false
+function tapReadingArea(clientX: number) {
+  if (!viewport.value || dialog.value?.open) return
   const { left, right, width } = viewport.value.getBoundingClientRect()
-  const edgeWidth = width * 0.22
+  const edgeWidth = width * (desktopPages ? 0.22 : 0.30)
   const next = clientX >= right - edgeWidth
-  if (!next && clientX > left + edgeWidth) return false
-  if (location.value && !(next ? location.value.atEnd : location.value.atStart)) turn(next)
-  return true
+  if (next || clientX <= left + edgeWidth) turn(next)
+  else focus.value = !focus.value
 }
 function keys(event: KeyboardEvent) {
   if (
@@ -524,25 +543,33 @@ function bindContent(content: Contents) {
   let touchX = 0,
     touchY = 0,
     swipeAt = 0
+  let singleTouch = false
+  let tapX: number | undefined
   doc.addEventListener(
     'touchstart',
     (e) => {
-      touchX = e.touches[0].clientX
-      touchY = e.touches[0].clientY
+      singleTouch = e.touches.length === 1
+      const touch = e.touches[0]
+      const frame = content.window.frameElement
+      tapX = frame && singleTouch ? frame.getBoundingClientRect().left + touch.clientX : undefined
+      touchX = touch.screenX
+      touchY = touch.screenY
     },
     { passive: true },
   )
   doc.addEventListener(
     'touchend',
     (e) => {
-      const dx = e.changedTouches[0].clientX - touchX
+      const dx = e.changedTouches[0].screenX - touchX
+      const dy = e.changedTouches[0].screenY - touchY
+      if (!singleTouch || Math.max(Math.abs(dx), Math.abs(dy)) > 12) swipeAt = Date.now()
       if (
+        singleTouch && !e.touches.length &&
         flow.value === 'paginated' &&
         !doc.getSelection()?.toString() &&
         Math.abs(dx) > 55 &&
-        Math.abs(dx) > Math.abs(e.changedTouches[0].clientY - touchY) * 1.6
+        Math.abs(dx) > Math.abs(dy) * 1.6
       ) {
-        swipeAt = Date.now()
         turn(dx < 0)
       }
     },
@@ -551,6 +578,13 @@ function bindContent(content: Contents) {
   doc.addEventListener(
     'click',
     (event) => {
+      const tappedAt = tapX
+      tapX = undefined
+      if (doc.getSelection()?.toString() || Date.now() - swipeAt < 400) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
       const anchor = (event.target as Element).closest?.('a')
       if (anchor) {
         event.preventDefault()
@@ -560,21 +594,11 @@ function bindContent(content: Contents) {
         })
         return
       }
-      if (doc.getSelection()?.toString() || Date.now() - swipeAt < 400) return
       selection.value = undefined
-      if (desktopPages) {
-        if ((event.target as Element).closest?.('button, input, select, textarea, [contenteditable="true"]')) return
-        // A paginated chapter's iframe can extend several pages beyond the visible viewport.
-        const frame = content.window.frameElement
-        if (frame && turnAtDesktopEdge(frame.getBoundingClientRect().left + event.clientX)) return
-      } else if (window.matchMedia('(pointer: coarse)').matches && flow.value === 'paginated') {
-        const x = event.clientX / content.window.innerWidth
-        if (x < 0.22 || x > 0.78) {
-          turn(x > 0.78)
-          return
-        }
-      }
-      focus.value = !focus.value
+      if ((event.target as Element).closest?.('button,input,select,textarea,[contenteditable="true"],audio,video')) return
+      // The iframe spans the whole chapter. Hit-test against the visible page on both platforms.
+      const frame = content.window.frameElement
+      if (frame) tapReadingArea(tappedAt ?? (frame.getBoundingClientRect().left + event.clientX))
     },
     true,
   )
@@ -696,6 +720,7 @@ async function copyNotes() {
   }
 }
 onMounted(async () => {
+  motion.addEventListener('change', updateMotion)
   wide.addEventListener('change', onWidthChange)
   try {
     const tab = localStorage.getItem('readbox-sidebar')
@@ -795,6 +820,8 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   disposed = true
+  motion.removeEventListener('change', updateMotion)
+  pageAnimation?.cancel()
   wide.removeEventListener('change', onWidthChange)
   observer?.disconnect()
   markChanges.removeEventListener('change', receiveMarks)
@@ -811,13 +838,13 @@ onBeforeUnmount(() => {
 <template>
   <main
     class="reader"
-    @click.self="turnAtDesktopEdge($event.clientX)"
+    @click.self="tapReadingArea($event.clientX)"
     :class="{ focused: focus, docked, night: theme === '夜读' }"
     :style="{ '--paper': colors[0], '--print': colors[1] }"
   >
     <header class="reader-bar">
       <button ref="backButton" class="quiet" :aria-label="'返回' + returnTo" @click="emit('close')">
-        <ArrowLeft />{{ returnTo }}
+        <ArrowLeft /><span>{{ returnTo }}</span>
       </button>
       <button v-if="beforeJump" class="quiet return-position" @click="undoJump">返回跳转前</button>
       <div class="reader-title"><MarqueeTitle :text="record.title" /><small>{{ record.author }}</small></div>
@@ -828,8 +855,8 @@ onBeforeUnmount(() => {
     <div
       class="reading-area"
       :class="{ spread: spreadVisible }"
-      :style="{ maxWidth: maxReadingWidth + 'px' }"
-      @click="turnAtDesktopEdge($event.clientX)"
+      :style="{ maxWidth: maxReadingWidth + 'px', '--page-inset': (prefs.margin === '紧凑' ? 0 : prefs.margin === '宽松' ? 18 : 6) + 'px' }"
+      @click="tapReadingArea($event.clientX)"
     >
       <i v-if="location" class="reading-progress" aria-hidden="true" :style="{ width: percent + '%' }"></i>
       <div ref="viewport" class="viewport"></div>
@@ -841,7 +868,6 @@ onBeforeUnmount(() => {
         <X />
       </button>
     </div>
-    <button v-if="focus" class="focus-exit" @click="focus = false">退出专注</button>
     <div v-if="selection && !panel" class="selection-tools">
       <button @click="saveHighlight(false)">
         <Highlighter />
@@ -855,25 +881,12 @@ onBeforeUnmount(() => {
     </div>
     <footer class="reader-footer">
       <div class="page-info">
-        <button
-          v-if="!desktopPages"
-          class="icon"
-          title="上一页"
-          aria-label="上一页"
-          :disabled="!location || location.atStart"
-          @click="turn(false)"
-        >
-          <ChevronLeft />
-        </button>
         <span class="chapter-readout">
           <b>{{ chapter }}</b>
           <small v-if="location">
             {{ visiblePages }} / {{ location.start.displayed.total }} · {{ percent }}%
           </small>
         </span>
-        <button v-if="!desktopPages" class="icon" title="下一页" aria-label="下一页" :disabled="!location || location.atEnd" @click="turn(true)">
-          <ChevronRight />
-        </button>
       </div>
       <nav class="reader-tools" aria-label="阅读工具">
         <button v-for="tool in toolbarTools" :key="tool.name" @click="showPanel(tool.name)">
@@ -982,73 +995,8 @@ onBeforeUnmount(() => {
       </template>
       <p v-if="panel === '脚注'" class="footnote">{{ footnote }}</p>
       <div v-if="panel === '阅读设置'" class="preferences">
-        <fieldset class="paper-choices">
-          <legend>纸张</legend>
-          <div class="paper-options">
-            <button
-              v-for="name in ['跟随系统', ...Object.keys(palettes)]"
-              :key="name"
-              :aria-pressed="prefs.theme === name"
-              @click="prefs.theme = String(name)"
-            >
-              <span class="paper-swatch" aria-hidden="true" :style="{ background: palettes[name]?.[0] }"></span>
-              {{ name }}
-            </button>
-          </div>
-        </fieldset>
-        <fieldset class="setting-list">
-          <legend>文字排版</legend>
-          <label class="setting-row size-row">
-            字号
-            <span>
-              <input v-model.number="prefs.size" aria-label="字号" type="range" min="75" max="180" step="5" />
-              <output>{{ prefs.size }}%</output>
-            </span>
-          </label>
-          <label class="setting-row">
-            字体
-            <span class="value-picker">
-              <select v-model="prefs.font" aria-label="字体">
-                <option>书籍原样</option>
-                <option>宋体</option>
-                <option>黑体</option>
-              </select>
-            </span>
-          </label>
-          <label class="setting-row">
-            版心宽度
-            <span class="value-picker">
-              <select v-model="prefs.width" aria-label="版心宽度">
-                <option>窄幅</option>
-                <option>标准</option>
-                <option>宽幅</option>
-              </select>
-            </span>
-          </label>
-          <label class="setting-row">
-            行距
-            <span class="value-picker">
-              <select v-model="prefs.spacing" aria-label="行距">
-                <option>原书</option>
-                <option>紧凑</option>
-                <option>舒展</option>
-              </select>
-            </span>
-          </label>
-        </fieldset>
-        <fieldset class="setting-list">
-          <legend>翻页</legend>
-          <label class="setting-row">
-            阅读方式
-            <span class="value-picker">
-              <select v-model="prefs.flow" aria-label="阅读方式">
-                <option value="paginated">{{ desktopPages ? '单栏分页' : '左右分页' }}</option>
-                <option v-if="desktopPages" value="two-page">双栏分页</option>
-                <option value="scrolled-doc">章节内滚动</option>
-              </select>
-            </span>
-          </label>
-        </fieldset>
+        <ReadingPreferences v-model="prefs" :desktop="desktopPages" :palettes="palettes" :colors="colors"
+          :chapter="chapter" :excerpt="excerpt" :reduced-motion="reducedMotion" />
         <small v-if="twoPage && !spreadVisible && location">正文可用宽度达到 {{ minSpreadWidth }} 像素时显示双栏。</small>
         <details><summary>WebDAV 进度同步</summary><SyncSettings /></details>
         <button :disabled="!voices.length" @click="readAloud">

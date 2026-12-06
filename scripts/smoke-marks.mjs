@@ -135,13 +135,51 @@ async function installLegacyNote(page, copy) {
   }, copy)
 }
 try {
-  const phone = await device({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  const phone = await device({ viewport: { width: 400, height: 869 }, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36' })
-  await button(phone, '下一页').click()
+  async function tapPage(fraction) {
+    const area = await phone.locator('.viewport').boundingBox()
+    await phone.touchscreen.tap(area.x + area.width * fraction, area.y + area.height / 2)
+  }
+  assert.equal(await button(phone, '下一页').count(), 0)
+  assert.equal(await button(phone, '上一页').count(), 0)
+  const normalHeight = (await phone.locator('.viewport').boundingBox()).height
+  await tapPage(.5)
+  await phone.locator('.reader.focused').waitFor()
+  assert.equal(await button(phone, '退出专注').count(), 0)
+  assert.ok((await phone.locator('.viewport').boundingBox()).height > normalHeight + 50)
+  await tapPage(.5)
+  await button(phone, '阅读设置').click()
+  await phone.getByLabel('翻页动画').selectOption('横向揭页')
+  await button(phone, '精细排版').click()
+  await phone.getByLabel('首行缩进').selectOption('两字')
+  await close(phone)
+  await tapPage(.85)
+  await phone.frameLocator('iframe').getByRole('heading', { name: '折角与余白' }).waitFor()
+  assert.equal(await phone.frameLocator('iframe').locator('p').first().evaluate(p =>
+    parseFloat(getComputedStyle(p).textIndent) / parseFloat(getComputedStyle(p).fontSize)), 2)
   await button(phone, '加书签').click()
   await button(phone, '已加书签').waitFor()
   await button(phone, '书摘').click()
   await phone.locator('.mark').getByText('书签 · 折角与余白').waitFor()
+  await close(phone)
+  await button(phone, '返回书房').click()
+  await phone.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/spreads.epub', import.meta.url)))
+  const pageNumber = n => phone.waitForFunction(n =>
+    document.querySelector('.page-info small')?.textContent.trim().startsWith(n + ' / 8'), n)
+  await pageNumber(1)
+  await tapPage(.85)
+  await pageNumber(2)
+  await tapPage(.85)
+  await pageNumber(3)
+  await tapPage(.15)
+  await pageNumber(2)
+  await button(phone, '阅读设置').click()
+  assert.equal(await phone.getByLabel('翻页动画').inputValue(), '横向揭页')
+  await phone.emulateMedia({ reducedMotion: 'reduce' })
+  await phone.locator('select[aria-label="翻页动画"]:disabled').waitFor()
+  await phone.getByLabel('阅读方式').selectOption('scrolled-doc')
+  assert.equal(await phone.getByLabel('翻页动画').count(), 0)
   await phone.context().close()
 
   const a = await device(), b = await device()
@@ -208,7 +246,7 @@ try {
   await side.waitFor()
   await button(a, '专注阅读').click()
   await side.waitFor({ state: 'hidden' })
-  await button(a, '退出专注').click()
+  await a.keyboard.press('Escape')
   await side.waitFor()
   await button(a, '返回书摘').click()
   await a.waitForFunction(() => document.activeElement?.classList.contains('library-mark'))

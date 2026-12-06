@@ -99,6 +99,19 @@ wait_control '返回书房顶部' tap
 wait_control '开始试读' tap
 wait_control '窗边的一页'
 check_edge_to_edge
+# Use real Gecko touch coordinates in both reading modes, including a cross-chapter turn.
+read -r screen_w screen_h < <(adb exec-out screencap -p | python3 -c '
+import struct, sys
+print(*struct.unpack(">II", sys.stdin.buffer.read()[16:24]))')
+tap_page() { adb shell input tap "$((screen_w * $1 / 100))" "$((screen_h / 2))"; }
+tap_page 50
+wait_control '清晨，光从窗框的左侧落下来'
+tap_page 88
+wait_control '旧书里夹着一张很薄的车票'
+tap_page 12
+wait_control '清晨，光从窗框的左侧落下来'
+tap_page 50
+wait_control '窗边的一页'
 # Gecko can report the chapter as the entire accessibility root. Tap the actual
 # bookmark button in the bottom toolbar and verify its persisted result on the shelf.
 coords=$(adb exec-out cat /sdcard/readbox-window.xml | python3 -c '
