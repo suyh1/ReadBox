@@ -383,7 +383,7 @@ dialog button + button {
 .toc-row button, .entries button { min-height: 44px; }
 .toc-row button:hover:enabled, .entries button:hover { background: var(--soft); }
 .toc-group[aria-expanded='true'] svg { transform: rotate(90deg); }
-.toc-chapter[aria-current] { box-shadow: inset 3px 0 var(--accent); }
+.toc-row:has([aria-current='location']) { box-shadow: inset 3px 0 var(--accent); background: var(--soft); }
 .entries small,
 .mark small {
   display: block;

@@ -59,7 +59,8 @@ export async function saveConfig(input: DavConfig | null) {
 
 function checkResponse(status: number) {
   if (status >= 200 && status < 300) return
-  if (status === 401 || status === 403) throw new Error('WebDAV 拒绝访问，请检查用户名、应用密码和目录权限。')
+  if (status === 401) throw new Error('WebDAV 拒绝访问（HTTP 401），请核对用户名和第三方应用密码。')
+  if (status === 403) throw new Error('WebDAV 拒绝访问（HTTP 403），请检查账户对该目录的操作权限。')
   if (status === 409) throw new Error('WebDAV 目录冲突（HTTP 409），请检查 ReadBox 路径是否被同名文件占用，以及目录的写入权限。')
   if (status === 429) throw new Error('WebDAV 请求过于频繁，请稍后重试。')
   throw new Error('WebDAV 返回 HTTP ' + status)

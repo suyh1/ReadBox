@@ -94,7 +94,7 @@ async function rendering() {
 
 function checkCaller(event) {
   if (!window || event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url !== pathToFileURL(page).href) throw new Error('无效的设置请求')
+      event.senderFrame.url.split('#', 1)[0] !== pathToFileURL(page).href) throw new Error('无效的设置请求')
 }
 
 function isReadingWindowActive() {

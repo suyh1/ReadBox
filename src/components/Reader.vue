@@ -59,6 +59,19 @@ const percent = ref(0)
 const beforeJump = ref('')
 let foundCfi = ''
 const toc = ref<ReturnType<typeof contentsOf>>([])
+const tocList = ref<HTMLElement>()
+const currentToc = ref(-1)
+const tocBySection = computed(() => {
+  const groups = new Map<number, number[]>()
+  toc.value.forEach((entry, i) => {
+    const section = entry.href && book?.spine.get(entry.href)
+    if (!section) return
+    const indices = groups.get(section.index)
+    if (indices) indices.push(i)
+    else groups.set(section.index, [i])
+  })
+  return groups
+})
 const folded = ref(new Set<number>())
 const visibleToc = computed(() => {
   let hiddenBelow = Infinity
@@ -121,6 +134,20 @@ const dockTab = ref('目录')
 const sidebarBody = ref<HTMLElement>()
 const docked = computed(() => desktopPages && wideWindow.value && pinned.value && !focus.value)
 const indexPanel = computed(() => docked.value ? dockTab.value : panel.value)
+async function revealChapter() {
+  const index = currentToc.value
+  if (indexPanel.value !== '目录' || index < 0) return
+  let depth = toc.value[index].depth
+  for (let i = index - 1; depth > 0 && i >= 0; i--) {
+    if (toc.value[i].depth < depth) {
+      folded.value.delete(i)
+      depth = toc.value[i].depth
+    }
+  }
+  await nextTick()
+  tocList.value?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: 'center', behavior: 'instant' })
+}
+watch([indexPanel, docked, currentToc], revealChapter, { flush: 'post' })
 let observer: ResizeObserver | undefined
 watch(docked, open => {
   if (open && dialog.value?.open && ['目录', '书摘'].includes(panel.value)) {
@@ -205,12 +232,38 @@ function resetSearch() {
   searchState.value = ''
 }
 function labelFor(index: number) {
-  const section = sections[index]
-  return toc.value.find((t) => t.href.split('#')[0] === section?.href)?.label || '第 ' + (index + 1) + ' 章'
+  const first = tocBySection.value.get(index)?.[0]
+  return (first !== undefined && toc.value[first].label) || '第 ' + (index + 1) + ' 章'
+}
+function tocAt(start: Location['start']) {
+  const indices = tocBySection.value.get(start.index)
+  if (!indices) {
+    // A chapter can continue into spine documents that have no TOC entry of their own.
+    for (let i = start.index - 1; i >= 0; i--) {
+      const previous = tocBySection.value.get(i)
+      if (previous) return previous[previous.length - 1]
+    }
+    return -1
+  }
+  if (indices.length === 1) return indices[0]
+  const content = (rendition?.getContents() as Contents[] | undefined)?.find(c => c.sectionIndex === start.index)
+  const range = content?.range(start.cfi)
+  let result = indices.find(i => !toc.value[i].href.includes('#')) ?? indices[0]
+  if (!content || !range) return result
+  for (const i of indices) {
+    const fragment = toc.value[i].href.split('#')[1]
+    if (!fragment) continue
+    let id = fragment
+    try { id = decodeURIComponent(fragment) } catch { /* Some books use literal percent signs in IDs. */ }
+    const anchor = content.document.getElementById(id)
+    if (anchor && range.comparePoint(anchor, 0) <= 0) result = i
+  }
+  return result
 }
 function showPanel(name: string) {
   focus.value = false
   if (docked.value && (name === '目录' || name === '书摘')) {
+    if (name === '目录' && dockTab.value === name) void revealChapter()
     dockTab.value = name
     try { localStorage.setItem('readbox-sidebar', name) } catch { /* Keep the session preference. */ }
     return
@@ -344,7 +397,8 @@ function relocated(loc: Location) {
   if (firstLocation) startTimer()
   firstLocation = false
   location.value = loc
-  chapter.value = labelFor(loc.start.index)
+  currentToc.value = tocAt(loc.start)
+  chapter.value = toc.value[currentToc.value]?.label || labelFor(loc.start.index)
   const { page, total } = loc.start.displayed
   const progress = loc.atEnd
     ? 100
@@ -848,7 +902,7 @@ onBeforeUnmount(() => {
         <dt>本书累计</dt><dd>{{ duration((record.readingMs || 0) + elapsed) }}</dd>
       </dl>
       <Teleport v-if="sidebarBody" :to="sidebarBody" :disabled="!docked">
-        <div v-if="indexPanel === '目录'" class="toc-list">
+        <div v-if="indexPanel === '目录'" ref="tocList" class="toc-list">
           <div v-for="t in visibleToc" :key="t.index" class="toc-row"
             :style="{ paddingInlineStart: Math.min(t.depth, 6) * 0.8 + 'rem' }">
             <button v-if="t.hasChildren" class="toc-group" :aria-expanded="!folded.has(t.index)"
@@ -857,7 +911,7 @@ onBeforeUnmount(() => {
             </button>
             <button v-if="t.href" :class="t.hasChildren ? 'icon toc-jump' : 'toc-chapter'"
               :aria-label="t.hasChildren ? '跳转到' + t.label : undefined"
-              :aria-current="location?.start.href === t.href.split('#')[0] ? 'location' : undefined"
+              :aria-current="currentToc === t.index ? 'location' : undefined"
               @click="jump(t.href)">
               <BookOpen v-if="t.hasChildren" /><template v-else>{{ t.label }}</template>
             </button>

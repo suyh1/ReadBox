@@ -16,6 +16,12 @@ function davRequest(config) {
   return (url, method, headers, body) => fetch(url, {
     method, headers: { Authorization: authorization, ...headers }, body,
     redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000),
+  }).catch(error => {
+    const code = error.cause?.code || ''
+    if (error.name === 'TimeoutError' || code === 'UND_ERR_CONNECT_TIMEOUT') throw new Error('WebDAV 连接超时，请稍后重试。')
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') throw new Error('无法解析 WebDAV 服务器域名，请检查地址和网络。')
+    if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)) throw new Error('无法验证 WebDAV 服务器的 HTTPS 证书。')
+    throw error
   })
 }
 
