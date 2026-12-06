@@ -255,15 +255,19 @@ dialog button + button {
   background: var(--paper);
   color: var(--print);
   position: relative;
-  overflow: hidden;
+  overflow: clip;
 }
 .reader-bar,
 .reader-footer {
+  grid-column: 1;
+  position: relative;
   background: var(--glass);
   color: var(--ink);
   z-index: 1;
 }
 .reader-bar {
+  grid-row: 1;
+  box-shadow: 0 4px 18px #191e3010;
   border-bottom: 1px solid var(--line);
   padding: 8px max(3vw, 12px);
   padding-top: max(8px, env(safe-area-inset-top));
@@ -276,8 +280,7 @@ dialog button + button {
 .page-info .chapter-readout { display: grid; text-align: start; gap: 2px; }
 .chapter-readout b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .chapter-readout small { font-variant-numeric: tabular-nums; }
-.reading-progress { height: 2px; position: absolute; inset: 0 auto auto 0; z-index: 2; background: var(--accent); pointer-events: none; }
-.reader-footer { padding-inline: 10px; }
+.reading-progress { height: 2px; position: absolute; inset: auto auto 0 0; background: var(--accent); pointer-events: none; }
 .reader-tools { flex-wrap: wrap; }
 .reader-tools button:hover, .reader-tools button[aria-pressed=true] { background: var(--soft); }
 @media (max-width: 500px) {
@@ -289,13 +292,16 @@ dialog button + button {
 
 .reader-bar > button { flex-shrink: 0; }
 .reading-area {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  isolation: isolate;
   min-width: 0;
   position: relative;
   min-height: 0;
   width: min(100%, 850px);
   margin: auto;
   height: 100%;
-  padding: 4px var(--page-inset, 0px);
+  padding: calc(4px + env(safe-area-inset-top)) var(--page-inset, 0px) calc(4px + env(safe-area-inset-bottom));
   overflow: clip;
   touch-action: manipulation;
 }
@@ -318,17 +324,34 @@ dialog button + button {
   pointer-events: none;
 }
 .reader-footer {
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  width: fit-content;
-  max-width: calc(100% - 16px);
-  margin: 4px auto max(8px, env(safe-area-inset-bottom));
-  box-shadow: 0 4px 18px #191e3010;
-  display: flex;
+  grid-row: 3;
+  transform: translateY(var(--drawer-offset, 0px));
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 18px #191e3010;
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
   align-items: center;
-  justify-content: space-around;
-  gap: 12px;
-  padding: 4px 8px;
+  justify-content: center;
+  column-gap: 24px;
+  padding: 0 12px max(6px, env(safe-area-inset-bottom));
+}
+.drawer-handle {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 72px;
+  min-height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.drawer-handle::before {
+  content: '';
+  width: 32px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--muted);
 }
 .page-info {
   font-size: 0.85rem;
@@ -491,14 +514,16 @@ dialog button + button {
   color: var(--ink);
 }
 .reader-status {
-  top: 68px;
+  grid-row: 1;
+  top: calc(100% + 6px);
   display: flex;
   align-items: center;
   max-width: 90%;
   width: max-content;
 }
 .selection-tools {
-  bottom: 80px;
+  grid-row: 3;
+  bottom: calc(100% + 6px);
   display: flex;
   white-space: nowrap;
   border-radius: 14px;
@@ -509,11 +534,19 @@ dialog button + button {
 .selection-tools button {
   border: 0;
 }
-.reader.focused {
-  grid-template-rows: minmax(0, 1fr);
-  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+.reader-status, .selection-tools { grid-column: 1; }
+.focused .reader-bar { transform: translateY(calc(-100% - 18px)); }
+.focused .reader-footer { transform: translateY(calc(100% + 18px)); }
+.show-reader-tools {
+  position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%;
+  transform: translateX(-50%); z-index: 2;
 }
-.focused :is(.reader-bar, .reader-footer, .reading-progress) { display: none; }
+.show-reader-tools:not(:focus-visible) { clip-path: inset(50%); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .reader-bar, .reader-footer:not(.dragging) {
+    transition: transform 240ms cubic-bezier(.2,.8,.25,1);
+  }
+}
 .type-proof {
   padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px;
 }
@@ -530,11 +563,8 @@ dialog button + button {
 }
 @media (max-width: 740px) {
   .reader-footer {
-    width: 100%; max-width: none; margin: 0;
-    border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none;
-    padding: 3px 8px max(3px, env(safe-area-inset-bottom));
-    flex-direction: column;
-    gap: 0;
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 8px;
   }
   .page-info {
     width: 100%;
@@ -561,9 +591,6 @@ dialog button + button {
     padding-inline: 1px;
     white-space: normal;
   }
-  .selection-tools {
-    bottom: calc(78px + env(safe-area-inset-bottom));
-  }
   .reader-dialog {
     margin: auto auto 0;
     width: 100%;
@@ -576,9 +603,6 @@ dialog button + button {
 @media (max-width: 600px) {
   .reader-bar {
     padding-inline: 6px;
-  }
-  .reader-status {
-    top: 60px;
   }
   .reader-dialog .icon,
   .reader-tools button,
@@ -662,10 +686,8 @@ dialog button + button {
 .sync-settings .marks-opt-in { display: flex; align-items: center; gap: 8px; }
 .marks-opt-in input[type=checkbox] { width: 18px; min-height: 18px; margin: 0; accent-color: var(--accent); }
 .reader.docked { grid-template-columns: minmax(0,1fr) clamp(260px, 26vw, 360px); }
-.docked .reader-bar, .docked .reader-footer { grid-column: 1 / -1; }
-.docked .reading-area { grid-column: 1; grid-row: 2; width: 100%; }
-.docked .reader-footer { grid-row: 3; }
-.reader-sidebar { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-height: 0; min-width: 0; text-align: start;
+.docked .reading-area { width: 100%; }
+.reader-sidebar { grid-column: 2; grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; min-width: 0; text-align: start;
   background: var(--panel); color: var(--ink); border-left: 1px solid var(--line); }
 .dock-tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .dock-tabs button { flex: 1; border: 0; }

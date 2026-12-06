@@ -37,6 +37,7 @@ async function openLibrary(expectedVersion, populate) {
     } else {
       await page.getByRole('button', { name: '接着读' }).click()
       await page.frameLocator('iframe').locator('p').first().waitFor()
+      await page.keyboard.press('Escape')
     }
     await page.getByRole('button', { name: '已加书签' }).waitFor()
   } finally {

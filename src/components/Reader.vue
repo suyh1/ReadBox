@@ -52,7 +52,35 @@ const { elapsed, start: startTimer } = useReadingTime(props.record.id, () => {
 })
 let firstLocation = true
 let positionTime = 0
-const focus = ref(false)
+const focus = ref(true)
+const drawerOffset = ref<number>()
+let drag: { id: number; startY: number; y: number; time: number; velocity: number } | undefined
+let movedHandle = false
+
+function startDrawerDrag(event: PointerEvent) {
+  if (drag || !event.isPrimary || event.button !== 0) return
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  drag = { id: event.pointerId, startY: event.clientY, y: event.clientY, time: event.timeStamp, velocity: 0 }
+  movedHandle = false
+}
+function moveDrawer(event: PointerEvent) {
+  if (drag?.id !== event.pointerId) return
+  const dy = event.clientY - drag.startY
+  movedHandle ||= Math.abs(dy) > 4
+  drag.velocity = (event.clientY - drag.y) / Math.max(1, event.timeStamp - drag.time)
+  drag.y = event.clientY
+  drag.time = event.timeStamp
+  drawerOffset.value = dy < 0 ? -Math.min(10, Math.abs(dy) * 0.18) : dy
+}
+function endDrawerDrag(event: PointerEvent) {
+  if (drag?.id !== event.pointerId) return
+  const footer = (event.currentTarget as HTMLElement).closest('footer')!
+  const velocity = event.timeStamp - drag.time < 100 ? drag.velocity : 0
+  if (event.type === 'pointerup' && movedHandle && (drawerOffset.value ?? 0) + velocity * 110 > footer.offsetHeight / 2)
+    focus.value = true
+  drag = undefined
+  drawerOffset.value = undefined
+}
 const location = ref<Location>()
 const spreadVisible = ref(false)
 const chapter = ref('')
@@ -278,6 +306,10 @@ function showPanel(name: string) {
     void nextTick(() => dialog.value?.querySelector<HTMLElement>('input[type=search], textarea')?.focus())
   }
 }
+function revealTools() {
+  focus.value = false
+  void nextTick(() => backButton.value?.focus({ preventScroll: true }))
+}
 function dismissTool() {
   if (dialog.value?.open) {
     dialog.value.close()
@@ -288,7 +320,7 @@ function dismissTool() {
     return true
   }
   if (focus.value) {
-    focus.value = false
+    revealTools()
     return true
   }
   return false
@@ -801,7 +833,6 @@ onMounted(async () => {
     if (disposed) return
     if (!restored) await rendition.display()
     if (!disposed) {
-      backButton.value?.focus({ preventScroll: true })
       const area = viewport.value!
       let width = area.clientWidth, height = area.clientHeight
       observer = new ResizeObserver(() => {
@@ -842,7 +873,8 @@ onBeforeUnmount(() => {
     :class="{ focused: focus, docked, night: theme === '夜读' }"
     :style="{ '--paper': colors[0], '--print': colors[1] }"
   >
-    <header class="reader-bar">
+    <button v-if="focus" class="show-reader-tools" @click="revealTools">显示阅读工具</button>
+    <header class="reader-bar" :inert="focus" :aria-hidden="focus">
       <button ref="backButton" class="quiet" :aria-label="'返回' + returnTo" @click="emit('close')">
         <ArrowLeft /><span>{{ returnTo }}</span>
       </button>
@@ -851,6 +883,7 @@ onBeforeUnmount(() => {
       <button v-if="desktopPages && wideWindow" class="icon" :aria-pressed="pinned" :aria-label="pinned ? '收起常驻侧栏' : '固定侧栏'" :title="pinned ? '收起常驻侧栏' : '固定侧栏'" @click="pinSidebar"><PanelRight /></button>
       <button class="icon" title="阅读时长" aria-label="阅读时长" @click="showPanel('阅读时长')"><Clock3 /></button>
       <button class="icon" title="专注阅读" aria-label="专注阅读" @click="focus = true"><Maximize /></button>
+      <i v-if="location" class="reading-progress" aria-hidden="true" :style="{ width: percent + '%' }"></i>
     </header>
     <div
       class="reading-area"
@@ -858,7 +891,6 @@ onBeforeUnmount(() => {
       :style="{ maxWidth: maxReadingWidth + 'px', '--page-inset': (prefs.margin === '紧凑' ? 0 : prefs.margin === '宽松' ? 18 : 6) + 'px' }"
       @click="tapReadingArea($event.clientX)"
     >
-      <i v-if="location" class="reading-progress" aria-hidden="true" :style="{ width: percent + '%' }"></i>
       <div ref="viewport" class="viewport"></div>
       <p v-if="loading" role="status" class="reader-message">正在排版…</p>
     </div>
@@ -868,7 +900,7 @@ onBeforeUnmount(() => {
         <X />
       </button>
     </div>
-    <div v-if="selection && !panel" class="selection-tools">
+    <div v-if="selection && !panel && !focus" class="selection-tools">
       <button @click="saveHighlight(false)">
         <Highlighter />
         划线
@@ -879,7 +911,11 @@ onBeforeUnmount(() => {
       </button>
       <button class="icon" aria-label="取消选择" @click="selection = undefined"><X /></button>
     </div>
-    <footer class="reader-footer">
+    <footer class="reader-footer" :inert="focus" :aria-hidden="focus" :class="{ dragging: drawerOffset !== undefined }"
+      :style="{ '--drawer-offset': (drawerOffset ?? 0) + 'px' }">
+      <button class="drawer-handle" aria-label="收起阅读工具" title="收起阅读工具"
+        @pointerdown="startDrawerDrag" @pointermove="moveDrawer" @pointerup="endDrawerDrag"
+        @lostpointercapture="endDrawerDrag" @click="(!$event.detail || !movedHandle) && (focus = true)"></button>
       <div class="page-info">
         <span class="chapter-readout">
           <b>{{ chapter }}</b>
