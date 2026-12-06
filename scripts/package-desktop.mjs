@@ -3,6 +3,7 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/pro
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packager } from '@electron/packager'
+import { windowsInstallerInclude } from './windows-installer.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const [platform = process.platform, arch = process.arch] = process.argv.slice(2)
@@ -44,6 +45,7 @@ try {
         directories: { output: packages }, artifactName: filename,
         win: { icon: windowsIcon },
         nsis: {
+          include: await windowsInstallerInclude(scratch, runtime),
           oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true,
           uninstallerIcon: windowsIcon, differentialPackage: false, useZip: true,
           installerLanguages: ['zh_CN', 'en_US'],

@@ -42,6 +42,17 @@ async function snapshot(page) {
 
 try {
   await mkdir(parent)
+  const install = path.join(temp, 'program')
+  const nested = path.join(install, 'data')
+  await mkdir(nested, { recursive: true })
+  await mkdir(profile)
+  const guarded = storage.dataDirectory(profile, install)
+  assert.throws(() => guarded.schedule(nested), /安装目录以外/)
+  assert.throws(() => guarded.schedule(install), /安装目录以外/)
+  assert.deepEqual(await readdir(profile), [])
+  const sibling = install + '-data'
+  await mkdir(sibling)
+  assert.equal(guarded.destination(sibling), path.join(sibling, 'ReadBox'))
   let page = await launch()
   assert.equal(await page.evaluate(() => window.readbox.dataDirectory()), profile)
   await page.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/spreads.epub', import.meta.url)))

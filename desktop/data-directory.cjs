@@ -45,7 +45,7 @@ function copyData(source, target, id) {
   }
 }
 
-function dataDirectory(defaultDir) {
+function dataDirectory(defaultDir, installDir) {
   const locator = path.join(defaultDir, 'data-location.json')
   let state = {}
   try {
@@ -65,6 +65,9 @@ function dataDirectory(defaultDir) {
 
   function destination(parent) {
     const dir = path.join(fs.realpathSync(parent), 'ReadBox')
+    if (installDir && inside(fs.realpathSync(installDir), dir)) {
+      throw new Error('请选择 ReadBox 安装目录以外的位置存放书库。')
+    }
     for (const root of [defaultDir, current]) {
       const real = fs.realpathSync(root)
       if (inside(real, dir) || inside(dir, real)) throw new Error('请选择与现有 ReadBox 数据目录分开的位置。')

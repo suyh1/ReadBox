@@ -80,15 +80,24 @@ jobs:
           sudo apt-get install -y "./$package"
           test "$(stat -c '%u:%g %a' /opt/readbox/chrome-sandbox)" = '0:0 4755'
           xvfb-run -a node scripts/smoke-desktop.mjs /opt/readbox/readbox
-      - name: 安装 NSIS 并启动
+      - name: 验证从 0.1.10 覆盖升级、同版本重装与书库保留
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = (Get-ChildItem out/*.exe).FullName
+          $legacy = Join-Path $env:RUNNER_TEMP ReadBox-0.1.10-windows-x64.exe
+          gh release download v0.1.10 --pattern ReadBox-0.1.10-windows-x64.exe --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $legacy).Hash -ne '6e7608f7a1186d56e9ead42cc29cfe9838370faf5ac792e48d42b4d372724f84') { throw '旧版安装包校验失败' }
+          node scripts/smoke-windows-upgrade.mjs "$legacy" "$installer"
+      - name: 启动安装版并验证阅读、同步和迁移
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $installer = (Get-ChildItem out/*.exe).FullName
-          $destination = Join-Path $env:RUNNER_TEMP ReadBox
-          $process = Start-Process $installer -ArgumentList "/S","/D=$destination" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "NSIS 安装失败" }
-          node scripts/smoke-desktop.mjs "$destination/readbox.exe"
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP/readbox-upgrade-*/Program Files/ReadBox/readbox.exe" -ErrorAction Stop).FullName
+          node scripts/smoke-desktop.mjs "$exe"
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.target }}

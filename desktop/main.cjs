@@ -8,7 +8,8 @@ const primary = app.requestSingleInstanceLock()
 let storage
 if (primary) {
   try {
-    storage = dataDirectory(app.getPath('userData'))
+    const installDir = app.isPackaged && process.platform === 'win32' ? path.dirname(process.execPath) : undefined
+    storage = dataDirectory(app.getPath('userData'), installDir)
     app.setPath('sessionData', storage.current)
   } catch (error) {
     storage = undefined
