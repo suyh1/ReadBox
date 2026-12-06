@@ -138,8 +138,23 @@ try {
   const phone = await device({ viewport: { width: 400, height: 869 }, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36' })
   async function tapPage(fraction) {
-    const area = await phone.locator('.viewport').boundingBox()
-    await phone.touchscreen.tap(area.x + area.width * fraction, area.y + area.height / 2)
+    // The footnote can land at mid-screen with the CI runner's fonts. Tap ordinary page content.
+    const point = await phone.waitForFunction(fraction => {
+      const area = document.querySelector('.viewport')?.getBoundingClientRect()
+      const frame = document.querySelector('.viewport iframe')
+      if (!area || !frame || !document.querySelector('.page-info small')) return false
+      const bounds = frame.getBoundingClientRect()
+      const x = area.x + area.width * fraction
+      for (const offset of [.76, .34, .5]) {
+        const y = area.y + area.height * offset
+        const target = frame.contentDocument.elementFromPoint(x - bounds.x, y - bounds.y)
+        if (document.elementFromPoint(x, y) === frame && target && !target.closest('a,button')) return { x, y }
+      }
+      return false
+    }, fraction)
+    const { x, y } = await point.jsonValue()
+    await point.dispose()
+    await phone.touchscreen.tap(x, y)
   }
   assert.equal(await button(phone, '下一页').count(), 0)
   assert.equal(await button(phone, '上一页').count(), 0)
