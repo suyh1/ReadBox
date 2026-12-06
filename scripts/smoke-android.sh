@@ -30,8 +30,12 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-for node in ET.parse(sys.argv[1]).iter('node'):
-    if not any(sys.argv[2] in node.get(attr, '') for attr in ('text', 'content-desc')):
+nodes = list(ET.parse(sys.argv[1]).iter('node'))
+label = sys.argv[2]
+# Prefer the destination itself over a heading or book summary containing its name.
+nodes.sort(key=lambda node: label not in (node.get('text'), node.get('content-desc')))
+for node in nodes:
+    if not any(label in node.get(attr, '') for attr in ('text', 'content-desc')):
         continue
     left, top, right, bottom = map(int, re.findall(r'-?\d+', node.get('bounds', '')))
     if right > left and bottom > top:

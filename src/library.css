@@ -115,7 +115,8 @@
 .empty p { font-weight: 600; }
 .empty small { line-height: 1.65; }
 .search-label { display: block; margin-bottom: 7px; color: var(--muted); font-size: .88rem; font-weight: 600; }
-.collection-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; }
+.collection-controls { display: flex; flex-wrap: wrap; gap: 10px; }
+.collection-controls .search { flex: 1 1 min(100%, 9.5rem); min-width: 0; }
 .search { display: flex; align-items: center; gap: 10px; padding-inline: 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); background: var(--panel); }
 .search input { width: 100%; min-height: 44px; border: 0; background: transparent; padding: 7px 0; color: var(--ink); }
 .search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -123,7 +124,7 @@
 .shelf-filters { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 16px; }
 .shelf-filters button { min-height: 44px; background: transparent; border: 0; color: var(--muted); border-radius: 99px; font-size: .85rem; }
 .shelf-filters button[aria-pressed=true] { background: var(--selection); font-weight: 650; color: var(--accent); }
-.collection-controls .sort { width: 7.25rem; }
+.collection-controls .sort { flex: 0 1 7.25rem; max-width: 100%; }
 .collection-controls .sort select { height: 100%; }
 @supports (appearance: base-select) and (width: anchor-size(width)) {
   .sort select::picker(select) { position-area: block-end span-inline-end; position-try-fallbacks: flip-block; width: anchor-size(width); box-sizing: border-box; }
@@ -187,7 +188,15 @@
   .shelf { padding-inline: 24px; }
 }
 @media (max-width: 740px) {
-  html:has(.library) { scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+  html:has(.library) {
+    --dock-bottom: max(10px, env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(82px + var(--dock-bottom));
+  }
+  /* GeckoView can report a zero safe area just after rotation while the Android
+     three-button bar still owns the bottom 48dp of the edge-to-edge surface. */
+  html:has(.android-library) { --dock-bottom: max(52px, env(safe-area-inset-bottom)); }
+  .android-library .library-rail { padding-top: max(26px, env(safe-area-inset-top)); }
+  .android-library .sheet-content { padding-bottom: var(--dock-bottom); }
   .library { display: block; }
   .library-rail { position: static; height: auto; flex-direction: row; justify-content: space-between; align-items: center; padding: max(10px,env(safe-area-inset-top)) 18px 8px; border: 0; background: transparent; }
   .brand { min-height: 44px; }
@@ -196,9 +205,9 @@
   .rail-actions { margin: 0; padding: 0; display: flex; border: 0; }
   .rail-actions button { justify-content: center; width: 44px; min-height: 44px; padding: 0; }
   .rail-actions button span { display: none; }
-  .destinations { position: fixed; z-index: 4; bottom: max(10px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 28rem); display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 2px; padding: 5px; border-radius: 24px; border: 1px solid var(--line); background: var(--glass); box-shadow: 0 4px 18px #16193222; }
+  .destinations { position: fixed; z-index: 4; bottom: var(--dock-bottom); left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 28rem); display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 2px; padding: 5px; border-radius: 24px; border: 1px solid var(--line); background: var(--glass); box-shadow: 0 4px 18px #16193222; }
   .destinations button { min-width: 0; flex-direction: column; justify-content: center; gap: 2px; padding: 5px 2px; border-radius: 18px; font-size: .76rem; }
-  .shelf { padding: 14px 16px calc(96px + env(safe-area-inset-bottom)); }
+  .shelf { padding: 14px 16px calc(86px + var(--dock-bottom)); }
   .heading { margin-bottom: 18px; }
   .home-layout { gap: 16px; }
   .recent-section { margin-top: 2px; }

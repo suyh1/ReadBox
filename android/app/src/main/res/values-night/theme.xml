@@ -1,4 +1,4 @@
 <resources>
-    <color name="library_surface">#1c1d23</color>
+    <color name="library_surface">#1b1b24</color>
     <style name="ReadBoxBaseTheme" parent="@android:style/Theme.Material.NoActionBar" />
 </resources>

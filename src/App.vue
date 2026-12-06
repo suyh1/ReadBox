@@ -407,7 +407,7 @@ onUnmounted(() => {
 
 <template>
   <Reader v-if="active" ref="reader" :record="active" :return-to="current.name" :target-cfi="targetCfi" @close="backToShelf" />
-  <div v-else class="library" @dragover.prevent @drop.prevent="ingest(Array.from($event.dataTransfer?.files || []))">
+  <div v-else class="library" :class="{ 'android-library': extensionHost }" @dragover.prevent @drop.prevent="ingest(Array.from($event.dataTransfer?.files || []))">
     <aside class="library-rail" aria-label="书房侧栏">
       <button class="brand" aria-label="返回书房顶部" @click="navigate('home')">
         <span class="brand-mark"><BookOpen /></span><strong>ReadBox</strong>

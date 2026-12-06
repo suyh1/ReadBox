@@ -154,13 +154,19 @@ try {
           return bounds.width > 0 && bounds.left >= 0 && bounds.right <= width
         })
     }))
+    const search = page.getByRole('searchbox', { name: '搜索书名或作者' })
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+    assert.ok((await search.boundingBox()).width >= 100)
+    await search.fill('可放大的书架')
+    await search.fill('')
+    await page.evaluate(() => { document.documentElement.style.fontSize = '' })
     const sort = page.getByRole('combobox', { name: '书架排序' })
     for (const width of [320, 481, viewport.width]) {
       await page.setViewportSize({ width, height: 900 })
-      const searchBox = await page.locator('.search').boundingBox()
-      const sortBox = await sort.boundingBox()
-      assert.equal(sortBox.y, searchBox.y)
-      assert.equal(sortBox.height, searchBox.height)
+      const [searchBox, sortBox] = await page.locator('.collection-controls').evaluate(el =>
+        ['.search', 'select'].map(selector => el.querySelector(selector).getBoundingClientRect().toJSON()))
+      assert.ok(Math.abs(sortBox.y - searchBox.y) < 0.5)
+      assert.ok(Math.abs(sortBox.height - searchBox.height) < 0.5)
       assert.ok(sortBox.x > searchBox.x + searchBox.width)
     }
     await sort.click()
