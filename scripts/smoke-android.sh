@@ -82,6 +82,13 @@ print("Edge-to-edge GeckoView:", match[1])' "$screen"
 }
 
 wait_control '我的书房'
+if [[ $app == *.debug ]]; then
+  adb logcat -d -s ReadBox GeckoConsole > out/readbox-native.log
+  grep -F 'Native bridge ready' out/readbox-native.log || {
+    cat out/readbox-native.log >&2
+    exit 1
+  }
+fi
 # Exercise the same destinations after a size-class change on the disposable emulator.
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
@@ -91,18 +98,21 @@ wait_control '我的书架'
 adb shell settings put system user_rotation 0
 wait_control '搜索书名或作者'
 check_edge_to_edge
+read -r screen_w screen_h < <(adb exec-out screencap -p | python3 -c '
+import struct, sys
+print(*struct.unpack(">II", sys.stdin.buffer.read()[16:24]))')
 wait_control '足迹' tap
+wait_control '每日阅读时长'
+# The goal follows the selected-day graph. Scroll past the plot on a small phone.
+adb shell input swipe "$((screen_w / 2))" "$((screen_h * 3 / 5))" "$((screen_w / 2))" "$((screen_h / 8))" 420
 wait_control '设置每日阅读目标' tap
 wait_control '保存目标'
 adb shell input keyevent KEYCODE_BACK
-wait_control '返回书房顶部' tap
+wait_control '书房' tap
 wait_control '开始试读' tap
 wait_control '窗边的一页'
 check_edge_to_edge
 # Use real Gecko touch coordinates in both reading modes, including a cross-chapter turn.
-read -r screen_w screen_h < <(adb exec-out screencap -p | python3 -c '
-import struct, sys
-print(*struct.unpack(">II", sys.stdin.buffer.read()[16:24]))')
 # The sample's footnote is in the lower part of the first page in immersive mode.
 tap_page() { adb shell input tap "$((screen_w * $1 / 100))" "$((screen_h / 3))"; }
 wait_control '清晨，光从窗框的左侧落下来'
@@ -121,7 +131,7 @@ import xml.etree.ElementTree as ET
 nodes = list(ET.parse(sys.stdin).iter("node"))
 def bounds(node):
     return list(map(int, re.findall(r"-?\d+", node.get("bounds"))))
-button = next((n for n in nodes if "加书签" in [n.get("text"), n.get("content-desc")]), None)
+button = next((n for n in nodes if n.get("resource-id") == "reader-bookmark" or "加书签" in [n.get("text"), n.get("content-desc")]), None)
 if button is not None:
     x1, y1, x2, y2 = bounds(button)
     print((x1+x2)//2, (y1+y2)//2)

@@ -5,6 +5,7 @@ import type { ShelfBook, Mark } from '../reader/library'
 import { davConfig } from '../reader/sync'
 
 const props = defineProps<{ books: ShelfBook[] }>()
+const extensionHost = window.location.protocol === 'moz-extension:'
 const query = defineModel<string>({ required: true })
 const limit = defineModel<number>('limit', { required: true })
 const bookId = defineModel<string>('book', { required: true })
@@ -75,6 +76,7 @@ watch([query, kind, bookId, order], () => { limit.value = 50; expanded.value.cle
 </script>
 <template>
   <section class="library-marks" aria-label="全库书摘">
+    <label v-if="extensionHost" class="search-label" for="library-mark-search">搜索全库书摘</label>
     <div class="collection-controls">
       <div class="search"><Search />
         <input id="library-mark-search" v-model="query" type="search" enterkeyhint="search" aria-label="搜索全库书摘"

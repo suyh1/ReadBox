@@ -69,8 +69,12 @@ abstract class BundleReadBoxUi : DefaultTask() {
         val extensionDir = assets.get().dir("ui").asFile
         files.sync { from(source); into(extensionDir) }
         extensionDir.resolve("manifest.json").writeText(JsonOutput.toJson(mapOf(
-            "manifest_version" to 2, "name" to "ReadBox", "version" to appVersion.get(),
-            "permissions" to listOf("https://*/*", "http://*/*", "nativeMessaging"),
+            // ensureBuiltIn caches the manifest by extension version, including
+            // permissions. Rev the bundled extension even on a same-APK-version update.
+            "manifest_version" to 2, "name" to "ReadBox", "version" to appVersion.get() + ".1",
+            // GeckoView routes connectNative through the embedding app only
+            // with geckoViewAddons. No content script needs access to the port.
+            "permissions" to listOf("https://*/*", "http://*/*", "nativeMessaging", "geckoViewAddons"),
             "browser_specific_settings" to mapOf("gecko" to mapOf("id" to "ui@readbox.local"))
         )))
     }

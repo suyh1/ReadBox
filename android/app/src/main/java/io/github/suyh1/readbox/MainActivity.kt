@@ -39,7 +39,8 @@ class MainActivity : Activity() {
     private lateinit var view: GeckoView
     private val session = GeckoSession()
 
-    private var port: WebExtension.Port? = null
+    @Volatile private var port: WebExtension.Port? = null
+    private var bridgeReady = false
     private var extension: WebExtension? = null
     private val shared = mutableListOf<Uri>()
     private var sending = false
@@ -89,7 +90,7 @@ class MainActivity : Activity() {
 
     private fun readerBack() {
         if (panelOpen) session.goBack(false)
-        else if (reading && port != null) send("back")
+        else if (reading && bridgeReady && port != null) send("back")
         else libraryUrl?.let { session.loadUri(it) }
     }
 
@@ -163,7 +164,7 @@ class MainActivity : Activity() {
 
     private fun deliverShares() {
         val destination = port ?: return
-        if (sending || shared.isEmpty()) return
+        if (!bridgeReady || sending || shared.isEmpty()) return
         val batch = shared.toList()
         shared.clear()
         sending = true
@@ -205,16 +206,27 @@ class MainActivity : Activity() {
     private val bridge = object : WebExtension.MessageDelegate {
         override fun onConnect(connection: WebExtension.Port) {
             val origin = connection.sender.url.substringBefore('?').substringBefore('#')
-            if (origin != libraryUrl || !connection.sender.isTopLevel ||
+            if (isDestroyed || origin != libraryUrl || !connection.sender.isTopLevel ||
+                connection.sender.environmentType != WebExtension.MessageSender.ENV_TYPE_EXTENSION ||
                 (connection.sender.session != null && connection.sender.session !== session)) {
+                android.util.Log.w("ReadBox", "Rejected native bridge sender")
                 connection.disconnect()
                 return
             }
+            bridgeReady = false
             port = connection
             connection.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, port: WebExtension.Port) {
                     if (port !== this@MainActivity.port) return
                     when (message) {
+                        "connect" -> send("hello")
+                        "ready" -> {
+                            bridgeReady = true
+                            if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                                android.util.Log.d("ReadBox", "Native bridge ready")
+                            }
+                            deliverShares()
+                        }
                         "next" -> nextChunk.release()
                         "copied" -> {
                             val completed = lastBatch
@@ -225,12 +237,12 @@ class MainActivity : Activity() {
                 }
                 override fun onDisconnect(port: WebExtension.Port) {
                     if (port === this@MainActivity.port) {
+                        bridgeReady = false
                         this@MainActivity.port = null
                         nextChunk.release()
                     }
                 }
             })
-            deliverShares()
         }
     }
 

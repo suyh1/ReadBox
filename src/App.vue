@@ -733,10 +733,11 @@ onUnmounted(() => {
         </template>
       </div>
       <section v-else-if="view === 'shelf'" ref="collection" class="collection" aria-label="本地书架">
+        <label v-if="extensionHost" class="search-label" for="shelf-search">搜索书名或作者</label>
         <div class="collection-controls">
           <div class="search">
             <Search />
-            <input id="shelf-search" v-model="query" aria-label="搜索书名或作者" :placeholder="compact ? '书名或作者' : '搜索书名或作者'" type="search" enterkeyhint="search"
+            <input id="shelf-search" v-model="query" aria-label="搜索书名或作者" :placeholder="extensionHost ? '输入关键词' : compact ? '书名或作者' : '搜索书名或作者'" type="search" enterkeyhint="search"
               @keydown.esc="if (!$event.isComposing) { if (query) query = ''; else ($event.target as HTMLElement).blur() }" />
             <button v-if="query" class="icon" aria-label="清空搜索" @click="query = ''"><X /></button>
           </div>
