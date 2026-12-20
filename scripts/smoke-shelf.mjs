@@ -21,6 +21,19 @@ page.on('pageerror', error => errors.push(error.message))
 try {
   await page.goto(origin)
   await button('开始试读').waitFor()
+  await click('足迹')
+  await button('设置每日阅读目标').waitFor()
+  // Reserve the same bottom area as GeckoView with Android's three-button navigation.
+  await page.locator('.library').evaluate(el => el.classList.add('android-library'))
+  assert.ok(await page.evaluate(() => {
+    const dock = document.querySelector('.destinations').getBoundingClientRect()
+    return [...document.querySelectorAll('.goal-pill, .day-step button')].every(control => {
+      const rect = control.getBoundingClientRect()
+      return rect.top >= 0 && rect.bottom < dock.top &&
+        control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+    })
+  }))
+  await page.locator('.library').evaluate(el => el.classList.remove('android-library'))
   await click('书架')
   // Keep desktop controls compact without shrinking the touch navigation.
   const measureShelf = () => page.evaluate(() => {

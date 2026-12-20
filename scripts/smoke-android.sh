@@ -103,7 +103,7 @@ import struct, sys
 print(*struct.unpack(">II", sys.stdin.buffer.read()[16:24]))')
 wait_control '足迹' tap
 wait_control '每日阅读时长'
-# The goal follows the selected-day graph. Scroll past the plot on a small phone.
+# Check that the goal above the plot remains reachable after scrolling on this emulator.
 adb shell input swipe "$((screen_w / 2))" "$((screen_h * 3 / 5))" "$((screen_w / 2))" "$((screen_h / 8))" 420
 wait_control '设置每日阅读目标' tap
 wait_control '保存目标'

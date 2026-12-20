@@ -111,9 +111,15 @@ onUnmounted(() => {
             </span><small>{{ i ? '秒' : '分' }}</small>
           </span>
         </div>
+        <button data-panel="goal" class="goal-pill" aria-label="设置每日阅读目标" @click="emit('editGoal', $event.currentTarget as HTMLElement)">
+          {{ goal ? '每日目标 · ' + goal + ' 分钟' : '设置每日目标' }}
+        </button>
+      </div>
+      <div v-if="goal > 0" class="goal-summary">
+        <label for="today-progress">{{ summary ? '' : '今天已读 ' + duration(todayMs) + ' · ' }}{{ remaining ? '还差 ' + duration(Math.ceil(remaining / 1000) * 1000) : '今日目标已完成' }}</label>
+        <progress id="today-progress" :value="todayMs" :max="goal * 60000" :aria-valuetext="duration(todayMs) + ' / ' + goal + ' 分钟'" aria-label="今日目标进度"></progress>
       </div>
       <div v-if="!summary" class="trend-graph">
-        <small v-if="!total">这段时间暂无记录。打开一本书后开始计时。</small>
         <small class="axis"><span>{{ peak / 60000 }} 分钟</span><span v-if="rangeHint" role="status">{{ rangeHint }}</span></small>
         <div class="plot">
           <svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true">
@@ -134,22 +140,14 @@ onUnmounted(() => {
         <button class="icon" aria-label="后一天" :disabled="index === period - 1" @click="index++; rangeHint = ''"><ChevronRight /></button>
         <button class="quiet" :disabled="selected === today" @click="index = period - 1; rangeHint = ''">回今天</button>
       </div>
+      <small v-if="!summary && !total">这段时间暂无记录。打开一本书后开始计时。</small>
       <section v-if="!summary && breakdown.length" class="breakdown">
         <h3>{{ prettyDate(selected) }}读过的书</h3>
         <button v-for="entry in breakdown" :key="entry.id" :disabled="!entry.book" @click="entry.book && emit('read', entry.book)">
           <span>{{ entry.book?.title || '已移除的书籍' }}</span><small>{{ duration(entry.ms) }}</small>
         </button>
       </section>
-      <div class="goal-summary">
-        <template v-if="goal > 0">
-          <label for="today-progress">{{ summary ? '' : '今天已读 ' + duration(todayMs) + ' · ' }}{{ remaining ? '还差 ' + duration(Math.ceil(remaining / 1000) * 1000) : '今日目标已完成' }}</label>
-          <progress id="today-progress" :value="todayMs" :max="goal * 60000" :aria-valuetext="duration(todayMs) + ' / ' + goal + ' 分钟'" aria-label="今日目标进度"></progress>
-        </template>
-        <button data-panel="goal" class="goal-pill" aria-label="设置每日阅读目标" @click="emit('editGoal', $event.currentTarget as HTMLElement)">
-          {{ goal ? '每日目标 · ' + goal + ' 分钟' : '设置每日目标' }}
-        </button>
-        <small v-if="!summary">仅统计本机阅读。窗口失焦或隐藏时暂停，跨日按当地时间分开。移除书籍后保留当日总时长。早期记录可能没有分书明细。</small>
-      </div>
+      <small v-if="!summary" class="trend-note">仅统计本机阅读。窗口失焦或隐藏时暂停，跨日按当地时间分开。移除书籍后保留当日总时长。早期记录可能没有分书明细。</small>
     </div>
     <div v-else-if="state === 'loading'" class="trend-skeleton skeleton" role="status">正在读取阅读足迹…</div>
     <p v-else role="status">无法读取阅读足迹。<button @click="refresh">重试</button></p>
@@ -182,13 +180,14 @@ onUnmounted(() => {
 }
 .periods [aria-pressed=true] { background: var(--panel); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px #24263024; }
 .trend-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 8px; }
-.trend-readout small, .goal-summary small, .axis { color: var(--muted); line-height: 1.55; }
+.trend-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.trend-readout > small { flex-basis: 100%; }
+.trend-readout small, .trend-note, .axis { color: var(--muted); line-height: 1.55; }
 .meter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  margin-block: 4px 0;
   color: var(--accent);
   font-size: var(--meter-size);
   font-weight: 550;
@@ -203,6 +202,9 @@ onUnmounted(() => {
 }
 .trend-graph { min-width: 0; padding-inline: 8px; }
 .plot { position: relative; height: clamp(112px, 20vh, 200px); color: var(--accent); }
+@media (max-width: 740px) and (max-height: 700px) {
+  .plot { height: clamp(90px, 16vh, 112px); }
+}
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .plot path, .plot polyline { fill: none; stroke: currentColor; vector-effect: non-scaling-stroke; }
 .plot polyline { stroke-width: 2; stroke-linejoin: round; }
@@ -223,27 +225,26 @@ onUnmounted(() => {
 .breakdown button span { min-width: 0; overflow-wrap: anywhere; }
 .breakdown button small { flex: none; color: var(--muted); }
 .breakdown button:hover:enabled { color: var(--accent); background: var(--soft); }
-.goal-summary { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
+.goal-summary { display: grid; gap: 8px; font-size: var(--ui-meta); color: var(--muted); }
+.trend-note { padding-top: 10px; border-top: 1px solid var(--line); }
 .goal-summary progress { width: 100%; height: 4px; border: 0; background: var(--soft); border-radius: 12px; overflow: hidden; accent-color: var(--accent); }
 progress::-webkit-progress-bar { background: var(--soft); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
-.goal-pill { justify-self: start; border-radius: 99px; padding: 3px 11px; font-size: var(--ui-meta); color: var(--accent); background: var(--soft); border-color: transparent; }
+.goal-pill { margin-inline-start: auto; justify-self: start; border-radius: 99px; padding: 3px 11px; font-size: var(--ui-meta); color: var(--accent); background: var(--soft); border-color: transparent; }
 .summary { grid-column: auto; display: flex; flex-direction: column; padding: clamp(14px, 1.5vw, 18px); }
 .summary .trend-head { gap: 3px; }
 .summary .trend-head .icon { border-radius: 50%; background: var(--soft); }
 .summary .trend-body { flex: 1; align-content: space-between; gap: 12px; margin-top: 4px; }
 .summary .meter { font-size: var(--summary-size); }
-.summary .goal-summary { border: 0; padding: 0; font-size: var(--ui-meta); }
+@media (min-width: 900px) {
+  .summary .trend-readout { display: contents; }
+  .summary .goal-pill { order: 1; margin-inline-start: 0; }
+}
 @media (max-width: 899px) {
   .summary { padding-block: 8px 14px; }
   .summary .trend-head .icon { background: transparent; margin-inline-end: -6px; }
-  .summary .trend-body { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 0; }
-  .summary .trend-body > p, .summary .goal-summary label { flex-basis: 100%; }
-  .summary .goal-summary { display: contents; }
-  .summary .goal-summary label, .summary progress { order: 1; }
-  .summary .goal-summary label { font-size: var(--ui-meta); }
-  .summary .goal-pill { margin-left: auto; }
+  .summary .trend-body { gap: 8px; margin-top: 0; }
 }
 @media (max-width: 740px), (pointer: coarse) {
   .trend { --meter-size: clamp(1.625rem, 7vw, 1.75rem); --summary-size: 1.5rem; }
