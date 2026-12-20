@@ -1,6 +1,6 @@
 import ePub, { type Book, type NavItem } from 'epubjs'
 import type Section from 'epubjs/types/section'
-import { addBook, hasBook, type ShelfBook } from './library'
+import { addBook, getBook, type ShelfBook } from './library'
 
 // The chapter inherits the host CSP as well. Only embedded book assets belong in it.
 function prepareDocument(doc: Document) {
@@ -58,7 +58,8 @@ export async function importBook(file: File) {
   const bytes = await file.arrayBuffer()
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   const id = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')
-  if (await hasBook(id)) return { id, added: false }
+  const existing = await getBook(id)
+  if (existing) return { id, added: false, trashed: !!existing.trashedAt }
   const book = await openBook(bytes)
   try {
     const first = book.spine.first()
@@ -103,7 +104,7 @@ export function contentsOf(book: Book, sections: Section[]) {
         else if (book.spine.get(item.href)) href = item.href
       }
       const index = entries.length
-      const entry = { label: item.label.trim(), href, depth, hasChildren: false }
+      const entry = { label: item.label?.trim() || '未命名章节', href, depth, hasChildren: false }
       entries.push(entry)
       visit(item.subitems || [], depth + 1)
       entry.hasChildren = entries.length > index + 1
@@ -134,8 +135,17 @@ export function resolveLink(from: string, href: string) {
 
 export interface Match {
   cfi: string
-  excerpt: string
+  before: string
+  hit: string
+  after: string
+  section: number
+  offset: number
   chapter: string
+}
+
+// Generate context without cutting a surrogate pair at either end.
+function excerpt(text: string, from: number, to: number) {
+  return text.slice(from, to).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '')
 }
 
 export async function searchChapter(
@@ -143,7 +153,8 @@ export async function searchChapter(
   section: Section,
   query: string,
   limit: number,
-  label: string,
+  labelFor: (index: number, range: Range) => string,
+  offset = 0,
 ) {
   // Use an independent document so a background search never unloads a visible chapter.
   const doc = (await book.load(section.url)) as Document
@@ -166,7 +177,9 @@ export async function searchChapter(
   }
   const escaped = Array.from(query, (char) => '\\u{' + char.codePointAt(0)!.toString(16) + '}').join('')
   let i = 0
-  for (const match of text.matchAll(new RegExp(escaped, 'giu'))) {
+  const matcher = new RegExp(escaped, 'giu')
+  matcher.lastIndex = offset
+  for (const match of text.matchAll(matcher)) {
     const start = match.index!,
       end = start + match[0].length
     while (i + 1 < nodes.length && nodes[i + 1].start <= start) i++
@@ -176,8 +189,12 @@ export async function searchChapter(
     range.setEnd(nodes[i].node, end - nodes[i].start)
     results.push({
       cfi: section.cfiFromRange(range),
-      excerpt: text.slice(Math.max(0, start - 22), end + 36).trim(),
-      chapter: label,
+      before: excerpt(text, Math.max(0, start - 22), start).trimStart(),
+      hit: match[0],
+      after: excerpt(text, end, end + 36).trimEnd(),
+      section: section.index,
+      offset: end,
+      chapter: labelFor(section.index, range),
     })
     if (results.length >= limit) break
   }

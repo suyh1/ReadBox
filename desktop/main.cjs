@@ -1,8 +1,8 @@
-const { app, BrowserWindow, dialog, ipcMain, globalShortcut, safeStorage } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, globalShortcut, safeStorage, screen, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { dataDirectory, saveJson } = require('./data-directory.cjs')
+const { dataDirectory, saveJson, storageStats, reconnect } = require('./data-directory.cjs')
 
 const primary = app.requestSingleInstanceLock()
 let storage
@@ -13,8 +13,19 @@ if (primary) {
     app.setPath('sessionData', storage.current)
   } catch (error) {
     storage = undefined
-    app.whenReady().then(() => {
-      dialog.showErrorBox('无法打开 ReadBox 数据目录', error.message)
+    app.whenReady().then(async () => {
+      const choice = await dialog.showMessageBox({
+        type: 'error', title: '无法打开 ReadBox 数据目录', message: error.message,
+        buttons: ['重新检测', '定位原书库', '退出'], defaultId: 0, cancelId: 2,
+      })
+      if (choice.response === 1) {
+        const folder = await dialog.showOpenDialog({ title: '选择原来的 ReadBox 目录', properties: ['openDirectory'] })
+        if (!folder.canceled) {
+          try { reconnect(app.getPath('userData'), folder.filePaths[0]) }
+          catch { dialog.showErrorBox('书库未更改', '所选目录无法写入或与原书库标识不符，请检查后重新启动。') }
+        }
+      }
+      if (choice.response !== 2) app.relaunch()
       app.exit(1)
     })
   }
@@ -82,7 +93,7 @@ async function rendering() {
       await app.getGPUInfo('basic')
       gpuCompositing = app.getGPUFeatureStatus().gpu_compositing === 'enabled'
     } catch {
-      // A driver can refuse GPU access even when the user requested it.
+      gpuCompositing = null
     }
   }
   return {
@@ -101,14 +112,61 @@ function isReadingWindowActive() {
   return !!window && window.isVisible() && !window.isMinimized() && window.isFocused()
 }
 
+const stateFile = path.join(app.getPath('userData'), 'window.json')
+function windowState() {
+  try {
+    const { bounds, maximized } = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger)) return
+    const area = screen.getDisplayMatching(bounds).workArea
+    const width = Math.min(Math.max(360, bounds.width), area.width)
+    const height = Math.min(Math.max(300, bounds.height), area.height)
+    const x = Math.max(area.x, Math.min(bounds.x, area.x + area.width - width))
+    const y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - height))
+    return { bounds: { x, y, width, height }, maximized }
+  } catch { return undefined }
+}
+const incoming = []
+let readyForFiles = false
+async function openFiles(args = [], cwd = process.cwd()) {
+  for (const arg of args) {
+    if (!arg.startsWith('-') && /\.epub$/i.test(arg)) incoming.push(path.resolve(cwd, arg))
+  }
+  if (!readyForFiles || !incoming.length) return
+  const files = []
+  const failed = []
+  for (const file of incoming.splice(0)) {
+    try {
+      if (!(await fs.promises.stat(file)).isFile()) throw Error()
+      files.push({ name: path.basename(file), bytes: await fs.promises.readFile(file) })
+    } catch { failed.push(path.basename(file)) }
+  }
+  if (window && files.length) window.webContents.send('files:open', files)
+  if (window && failed.length) void dialog.showMessageBox(window, {
+    type: 'warning', message: '部分文件无法读取，请检查权限。', detail: failed.join('\n'),
+  })
+}
+function restart(software) {
+  window.webContents.session.flushStorageData()
+  const args = process.argv.slice(1).filter(arg => arg !== '--disable-gpu' && !/\.epub$/i.test(arg))
+  if (software) args.push('--disable-gpu')
+  app.relaunch({ args })
+  app.quit()
+}
 function openWindow() {
+  const saved = windowState()
   window = new BrowserWindow({
     width: 960, height: 680, autoHideMenuBar: true,
+    ...saved?.bounds,
     icon: path.join(__dirname, 'icons/readbox.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false,
     },
+  })
+  if (saved?.maximized) window.maximize()
+  window.on('close', () => {
+    try { saveJson(stateFile, { bounds: window.getNormalBounds(), maximized: window.isMaximized() }) }
+    catch { /* A read-only profile must not prevent quitting. */ }
   })
   for (const event of ['hide', 'minimize', 'blur']) {
     window.on(event, () => window.webContents.send('window:activity', false))
@@ -125,10 +183,22 @@ function openWindow() {
 if (!primary) {
   app.quit()
 } else if (storage) {
-  app.on('second-instance', showWindow)
+  void openFiles(process.argv.slice(1))
+  app.on('second-instance', (_event, args, cwd) => { showWindow(); void openFiles(args.slice(1), cwd) })
   app.on('will-quit', () => globalShortcut.unregisterAll())
   ipcMain.handle('window:active', event => { checkCaller(event); return isReadingWindowActive() })
   ipcMain.handle('storage:read', event => { checkCaller(event); return storage.current })
+  ipcMain.handle('files:ready', event => { checkCaller(event); readyForFiles = true; return openFiles() })
+  ipcMain.handle('storage:stats', event => { checkCaller(event); return storageStats(storage.current) })
+  ipcMain.handle('storage:open', async event => {
+    checkCaller(event)
+    if (await shell.openPath(storage.current)) throw new Error('无法打开当前目录。')
+  })
+  ipcMain.handle('dav:protected', event => {
+    checkCaller(event)
+    return safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
+  })
+  ipcMain.handle('display:restart', (event, software) => { checkCaller(event); restart(software === true) })
   let choosingDirectory = false
   ipcMain.handle('storage:migrate', async event => {
     checkCaller(event)
@@ -141,16 +211,18 @@ if (!primary) {
       if (choice.canceled) return
       const parent = choice.filePaths[0]
       const target = storage.destination(parent)
+      const { used, free } = await storageStats(storage.current, parent)
+      const size = n => Math.ceil(n / 1048576) + ' MiB'
+      if (free < used) throw new Error('目标空间不足，需要 ' + size(used) + '，可用 ' + size(free) + '。')
       const confirmation = await dialog.showMessageBox(window, {
         type: 'question', message: '重启并迁移书库？',
-        detail: '新目录：' + target + '\n\n书籍、笔记、阅读进度和设置将移至新目录。迁移成功后会清理旧目录中的这些数据。大书库可能需要几分钟。',
+        detail: '原目录：' + storage.current + '\n新目录：' + target + '\n需要约 ' + size(used) + '，可用 ' + size(free) +
+          '。\n\n将迁移书籍、笔记、阅读进度、账户配置和偏好。复制并校验后会清理原数据。请保持磁盘连接，大书库可能需要几分钟。',
         buttons: ['取消', '迁移并重启'], defaultId: 0, cancelId: 0,
       })
       if (confirmation.response !== 1) return
-      window.webContents.session.flushStorageData()
       storage.schedule(parent)
-      app.relaunch()
-      app.quit()
+      restart(false)
     } finally {
       choosingDirectory = false
     }
@@ -198,6 +270,12 @@ if (!primary) {
     if (storage.notice) dialog.showMessageBoxSync({ type: 'warning', title: '数据迁移', message: storage.notice })
     try { if (accelerator && registerShortcut(accelerator)) registered = accelerator } catch { /* Configurable in settings. */ }
     return openWindow()
-  }).catch(error => { console.error(error); app.exit(1) })
+  }).catch(async error => {
+    console.error(error)
+    const result = await dialog.showMessageBox({ type: 'error', message: '本地界面加载失败',
+      buttons: ['重试', '用软件绘制重启', '退出'], cancelId: 2 })
+    if (result.response !== 2 && window) restart(result.response === 1)
+    else app.exit(1)
+  })
   app.on('window-all-closed', () => app.quit())
 }

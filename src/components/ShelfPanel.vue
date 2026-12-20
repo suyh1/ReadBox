@@ -71,7 +71,7 @@ async function close() {
 }
 function heights() {
   const max = Math.min(window.innerHeight * .86, 760)
-  return { min: Math.min(max, Math.max(240, window.innerHeight * .52)), max }
+  return { min: Math.min(max, Math.max(384, window.innerHeight * .66)), max }
 }
 function begin(event: PointerEvent) {
   if (drag || !event.isPrimary || event.button !== 0) return
@@ -140,12 +140,12 @@ defineExpose({ close })
 }
 @media (max-width: 650px) {
   .shelf-panel { margin: auto 0 0; width: 100%; max-width: none; max-height: 95dvh; border-radius: 22px 22px 0 0;
-    height: var(--drag-height, min(86dvh, 760px, max(240px, 52dvh))); }
+    height: var(--drag-height, min(86dvh, 760px, max(384px, 66dvh))); }
   .shelf-panel.expanded { height: var(--drag-height, min(86dvh, 760px)); }
-  .shelf-panel .grip { display: grid; flex: none; touch-action: none; place-items: center; margin: 0; width: 100%; min-height: 28px; border: 0; background: transparent; cursor: ns-resize; }
+  .shelf-panel .grip { display: grid; flex: none; touch-action: none; place-items: center; margin: 0; width: 100%; min-height: 44px; border: 0; background: transparent; cursor: ns-resize; }
   .grip span { height: 4px; width: 38px; border-radius: 4px; background: var(--muted); }
   .sheet-header { padding-top: 0; }
-  .sheet-content { padding-bottom: max(22px, env(safe-area-inset-bottom)); }
+  .sheet-content { padding: 14px 16px max(22px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 650px) and (prefers-reduced-motion: no-preference) {
   .shelf-panel:not(.dragging) { transition: height 340ms cubic-bezier(.2,1.16,.3,1); }

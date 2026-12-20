@@ -60,7 +60,9 @@ export function decodeMarks(body: string, id: string): MarkState {
       if (!validRevision(revision) || !['bookmark','highlight'].includes(kind) ||
           typeof cfi !== 'string' || !/^epubcfi\(.+\)$/.test(cfi) ||
           ![chapter, quote, note].every(value => typeof value === 'string')) throw new Error()
-      return { revision, kind, cfi, chapter, quote, note }
+      const createdAt = m.createdAt && Number.isSafeInteger(m.createdAt) && m.createdAt > 0 && m.createdAt < 8640000000000000
+        ? m.createdAt : undefined
+      return { revision, kind, cfi, chapter, quote, note, createdAt }
     })
     return mergeMarks({ marks: [], removed: [] }, { marks, removed: doc.removed })
   } catch { throw new Error('云端书摘文件无效，已保留本机书摘。') }
@@ -83,9 +85,11 @@ export async function commitMarks(id: string, incoming: MarkState, cloud?: MarkS
 }
 
 // Only supersede versions the editor actually saw, including when a sync finishes mid-edit.
-export function changeMarks(id: string, seen: Mark[], replacement?: Mark) {
-  return commitMarks(id, {
+export async function replaceMarks(id: string, seen: Mark[], replacements: Mark[]) {
+  const marks = replacements.map(mark => ({ ...mark, createdAt: Date.now(), revision: crypto.randomUUID() }))
+  await commitMarks(id, {
     removed: seen.map(m => m.revision!),
-    marks: replacement ? [{ ...replacement, revision: crypto.randomUUID() }] : [],
+    marks,
   })
+  return marks
 }

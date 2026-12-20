@@ -1,6 +1,6 @@
 interface RenderSettings {
   hardwareRequested: boolean
-  gpuCompositing: boolean
+  gpuCompositing: boolean | null
   forceSoftware: boolean
   restartRequired: boolean
 }
@@ -8,6 +8,11 @@ interface RenderSettings {
 interface Window {
   readbox?: {
     dataDirectory(): Promise<string>
+    storageStats(): Promise<{ used: number; free: number }>
+    openDirectory(): Promise<void>
+    protectedStorage(): Promise<boolean>
+    restart(software?: boolean): Promise<void>
+    onOpenFiles(callback: (files: File[]) => void): () => void
     migrateData(): Promise<void>
     onWindowActivity(callback: (active: boolean) => void): () => void
     shortcut(): Promise<{ key: string; active: boolean }>

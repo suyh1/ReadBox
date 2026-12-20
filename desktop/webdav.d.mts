@@ -6,6 +6,10 @@ export interface DavConfig {
   rule: 'interval' | 'leave' | 'both'
   intervalSeconds: number
   syncMarks?: boolean
+  /** A changed target starts with no books. Only an explicitly selected scope can transfer data. */
+  scope?: 'all' | 'selected' | 'none'
+  bookIds?: string[]
+  sessionOnly?: boolean
 }
 export interface Position {
   id: string

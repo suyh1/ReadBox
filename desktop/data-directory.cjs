@@ -7,6 +7,58 @@ const { randomUUID } = require('node:crypto')
 const entries = ['IndexedDB', 'Local Storage', 'WebStorage', 'display.json', 'shortcut.json', 'webdav.json']
 const marker = '.readbox-library-id'
 
+async function storageStats(root, destination = root) {
+  const { bsize, bavail } = await fs.promises.statfs(destination)
+  async function size(file) {
+    let info
+    try { info = await fs.promises.lstat(file) }
+    catch (error) { if (error.code === 'ENOENT') return 0; throw error }
+    if (info.isSymbolicLink()) throw new Error('数据目录包含符号链接：' + file)
+    if (info.isFile()) return info.size
+    let bytes = 0
+    for (const name of await fs.promises.readdir(file)) bytes += await size(path.join(file, name))
+    return bytes
+  }
+  let used = 0
+  for (const entry of [...entries, 'Local State']) used += await size(path.join(root, entry))
+  return { used, free: bsize * bavail }
+}
+
+// Check the staged tree before publishing the marker or touching the old copy.
+function verifyCopy(from, to) {
+  const src = fs.lstatSync(from)
+  const dest = fs.lstatSync(to)
+  if (src.isDirectory() && dest.isDirectory()) {
+    for (const name of fs.readdirSync(from)) verifyCopy(path.join(from, name), path.join(to, name))
+    return
+  }
+  if (!src.isFile() || !dest.isFile() || src.size !== dest.size) throw new Error('迁移校验失败：' + from)
+  const a = fs.openSync(from, 'r')
+  try {
+    const b = fs.openSync(to, 'r')
+    try {
+      const original = Buffer.allocUnsafe(Math.min(src.size, 1024 * 1024))
+      const copy = Buffer.allocUnsafe(original.length)
+      for (let offset = 0; offset < src.size; offset += original.length) {
+        const length = Math.min(original.length, src.size - offset)
+        if (fs.readSync(a, original, 0, length, offset) !== length || fs.readSync(b, copy, 0, length, offset) !== length ||
+            !original.subarray(0, length).equals(copy.subarray(0, length))) throw new Error('迁移校验失败：' + from)
+      }
+    } finally { fs.closeSync(b) }
+  } finally { fs.closeSync(a) }
+}
+
+function reconnect(defaultDir, folder) {
+  const locator = path.join(defaultDir, 'data-location.json')
+  const state = JSON.parse(fs.readFileSync(locator, 'utf8'))
+  const target = fs.realpathSync(folder)
+  if (!state.active?.id || fs.readFileSync(path.join(target, marker), 'utf8') !== state.active.id) {
+    throw new Error('所选目录与上次使用的书库不匹配。')
+  }
+  fs.accessSync(target, fs.constants.W_OK)
+  saveJson(locator, { active: { dir: target, id: state.active.id } })
+}
+
 function saveJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file + '.tmp', JSON.stringify(value), { mode: 0o600, flush: true })
@@ -37,6 +89,7 @@ function copyData(source, target, id) {
           return true
         },
       })
+      verifyCopy(from, path.join(staging, name))
     }
     fs.writeFileSync(path.join(staging, marker), id, { mode: 0o600, flush: true })
     fs.renameSync(staging, target)
@@ -110,7 +163,7 @@ function dataDirectory(defaultDir, installDir) {
       }
     }
   }
-  return { current, notice, destination, schedule }
+  return { current, notice, destination, schedule, migrated: state.pending && current === state.pending.dir }
 }
 
-module.exports = { dataDirectory, saveJson }
+module.exports = { dataDirectory, saveJson, storageStats, reconnect }

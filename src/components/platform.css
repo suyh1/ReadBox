@@ -1,0 +1,34 @@
+.platform-callout {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.platform-callout p { margin: 0; font-size: .88rem; line-height: 1.6; }
+.platform-callout article { border-top: 1px solid var(--line); padding-top: 10px; }
+.platform-callout details { margin: 0; }
+.platform-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.platform-row button { margin: 0; }
+.platform-row button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.sync-settings .marks-opt-in { min-height: 44px; cursor: pointer; }
+.sync-book-list { overflow: auto; max-height: 220px; padding-inline: 8px; }
+.sync-book-list label { overflow-wrap: anywhere; }
+.sync-book-list input { flex: none; }
+.sync-settings select { width: 100%; min-height: 44px; }
+.sync-settings .platform-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--panel);
+  padding-block: 8px;
+}
+.sync-settings :is(input, select) { scroll-margin-bottom: 96px; }
+.display-settings .shortcut-input { min-width: 0; width: 100%; text-overflow: ellipsis; }
+.display-settings .shortcut-input.recording { outline: 2px solid var(--accent); }
+@media (max-height: 500px) {
+  .sync-settings .platform-sticky { position: static; }
+}

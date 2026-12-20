@@ -42,6 +42,7 @@ try {
       targets: Platform.WINDOWS.createTarget(['nsis'], Arch.x64),
       config: {
         appId: 'io.github.suyh1.readbox', productName, executableName: 'readbox',
+        fileAssociations: [{ ext: 'epub', name: 'EPUB 电子书', description: 'EPUB 电子书', role: 'Viewer' }],
         directories: { output: packages }, artifactName: filename,
         win: { icon: windowsIcon },
         nsis: {

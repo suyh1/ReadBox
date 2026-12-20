@@ -2,6 +2,17 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('readbox', {
   dataDirectory: () => ipcRenderer.invoke('storage:read'),
+  storageStats: () => ipcRenderer.invoke('storage:stats'),
+  openDirectory: () => ipcRenderer.invoke('storage:open'),
+  protectedStorage: () => ipcRenderer.invoke('dav:protected'),
+  restart: (software = false) => ipcRenderer.invoke('display:restart', software),
+  onOpenFiles: callback => {
+    const listener = (_event, files) => callback(files.map(({ name, bytes }) =>
+      new File([bytes], name, { type: 'application/epub+zip' })))
+    ipcRenderer.on('files:open', listener)
+    void ipcRenderer.invoke('files:ready')
+    return () => ipcRenderer.removeListener('files:open', listener)
+  },
   migrateData: () => ipcRenderer.invoke('storage:migrate'),
   onWindowActivity: callback => {
     let received = false

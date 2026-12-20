@@ -69,6 +69,7 @@ async function configure(page, auto) {
   await button('检测连接').click()
   await page.getByText(/WebDAV 拒绝访问/).waitFor()
   await password.fill('app-password')
+  await page.getByLabel('仅本次使用，退出后重新登录').uncheck()
   await button('显示应用密码').click()
   assert.equal(await password.getAttribute('type'), 'text')
   await button('隐藏应用密码').click()
@@ -84,6 +85,7 @@ async function configure(page, auto) {
   await page.getByRole('button', { name: '保存设置' }).click()
   await page.getByText('同步设置已保存。').waitFor()
   await page.getByRole('button', { name: '关闭面板', exact: true }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
 }
 async function launch(extraArgs, verify, dataDir = profile) {
   const app = await electron.launch({
@@ -92,6 +94,7 @@ async function launch(extraArgs, verify, dataDir = profile) {
   })
   try {
     const page = await app.firstWindow()
+    page.setDefaultTimeout(12000)
     page.on('pageerror', error => console.error('页面异常', error.message))
     await page.locator('#ready').waitFor()
     await page.getByRole("button", { name: "桌面设置" }).click()
@@ -106,6 +109,7 @@ async function launch(extraArgs, verify, dataDir = profile) {
       }), await page.evaluate(() => ({
         hidden: document.hidden, focus: document.hasFocus(), info: document.querySelector('.page-info')?.textContent,
         time: document.querySelector('.time-stats')?.textContent, message: document.querySelector('.reader-status')?.textContent,
+        screen: document.body.innerText.slice(0,450), sync: document.querySelector('.sync-test small')?.textContent, status: document.querySelector('.sync-status')?.textContent,
       })))
       throw error
     }
@@ -120,9 +124,12 @@ try {
     assert.equal(await shortcut.inputValue(), 'F8')
     assert.ok(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('F8')))
     await shortcut.press('Control+Alt+J')
+    assert.equal(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('F8')), true)
+    await page.getByRole('button', { name: '应用快捷键' }).click()
     await page.getByText('老板键已生效。').waitFor()
     assert.ok(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Control+Alt+J')))
     await shortcut.press('F9')
+    await page.getByRole('button', { name: '应用快捷键' }).click()
     await page.waitForFunction(() => document.querySelector('.shortcut-input')?.value === 'F9')
     assert.ok(await app.evaluate(({ globalShortcut }) =>
       globalShortcut.isRegistered('F9') && !globalShortcut.isRegistered('Control+Alt+J') && !globalShortcut.isRegistered('F8')))
@@ -192,6 +199,7 @@ try {
     await page.getByText('找到 2 处').waitFor()
     await page.locator('.entries button').first().click()
     await frame.getByRole('heading', { name: '折角与余白' }).waitFor()
+    await button('从这里接着读').click()
     await button('加书签').click()
     await button('已加书签').waitFor()
     await frame.locator('p').first().evaluate(paragraph => {
@@ -387,13 +395,13 @@ try {
     await expectPages([3, 4])
     assert.deepEqual(await page.locator('.viewport').boundingBox(), readingBounds)
     await button('阅读设置').click()
-    await page.getByText('WebDAV 进度同步', { exact: true }).click()
+    await button('管理同步').click()
     assert.equal(writes, 0)
     await button('立即同步').click()
     await page.getByText(/已上传 .* 本书的阅读进度/).waitFor()
     const initialWrites = writes
     await button('立即同步').click()
-    await page.getByText('阅读进度已是最新。').waitFor()
+    await page.getByText('本机没有待上传的进度。').waitFor()
     assert.equal(writes, initialWrites)
     await button('关闭面板').click()
     await button('返回书房').click()
@@ -422,7 +430,7 @@ try {
     await page.keyboard.press('PageDown')
     await pageNumber(4)
     await button('阅读设置').click()
-    await page.getByText('WebDAV 进度同步', { exact: true }).click()
+    await button('管理同步').click()
     await page.getByText('已上传 1 本书的阅读进度。').waitFor()
     assert.ok(await page.getByRole('radio', { name: '定时上传' }).isChecked())
     assert.equal(await page.getByLabel('上传间隔（秒）').inputValue(), '2')
@@ -441,11 +449,11 @@ try {
     await page.keyboard.press('PageDown')
     await pageNumber(5)
     await button('阅读设置').click()
-    await page.getByText('WebDAV 进度同步', { exact: true }).click()
+    await button('管理同步').click()
     offline = false
     conflict = true
     await button('立即同步').click()
-    await page.getByText(/另一台设备刚更新了进度/).waitFor()
+    await page.locator('.sync-status').filter({ hasText: '另一台设备刚更新了进度' }).waitFor()
     assert.equal(writes, before + 1)
     conflict = false
     await button('立即同步').click()

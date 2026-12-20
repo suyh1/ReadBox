@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "test:ui": "node scripts/smoke-experience.mjs && node scripts/smoke-shelf.mjs && node scripts/smoke-navigation.mjs && node scripts/smoke-marks.mjs && node scripts/smoke-sync.mjs",
     "desktop": "npm run build && electron .",
     "package:desktop": "node scripts/package-desktop.mjs",
     "notes": "python3 scripts/release.py notes"
@@ -20,6 +21,7 @@
   "dependencies": {
     "@lucide/vue": "1.79.0",
     "epubjs": "0.3.93",
+    "jszip": "3.10.2",
     "vue": "3.5.46"
   },
   "devDependencies": {

@@ -26,22 +26,30 @@ export const typography = [
 ] as const
 
 export function readPreferences(desktop: boolean): ReaderPreferences {
-  const prefs = { ...defaults, pageMargins: { ...defaults.pageMargins } }
   try {
-    const saved = JSON.parse(localStorage.getItem('reader-preferences') || '{}')
+    return validatedPreferences(JSON.parse(localStorage.getItem('reader-preferences') || '{}'), desktop)
+  } catch {
+    return validatedPreferences({}, desktop)
+  }
+}
+
+export function validatedPreferences(saved: Partial<ReaderPreferences>, desktop: boolean): ReaderPreferences {
+  const prefs = { ...defaults, pageMargins: { ...defaults.pageMargins } }
+  if (saved) {
     for (const { key, choices } of typography) {
-      if ((choices as readonly string[]).includes(saved[key])) prefs[key] = saved[key]
+      const value = saved[key]
+      if (value && (choices as readonly string[]).includes(value)) prefs[key] = value
     }
     prefs.pageMargins.left = prefs.pageMargins.right = horizontalMargin(prefs.margin)
     for (const { key } of marginSides) {
       const value = saved.pageMargins?.[key]
-      if (Number.isFinite(value)) prefs.pageMargins[key] = Math.max(0, Math.min(maxPageMargin, Math.round(value)))
+      if (typeof value === 'number' && Number.isFinite(value)) prefs.pageMargins[key] = Math.max(0, Math.min(maxPageMargin, Math.round(value)))
     }
-    if (['跟随系统', '纸白', '暖纸', '夜读'].includes(saved.theme)) prefs.theme = saved.theme
-    if (['无动画', '淡入淡出', '横向揭页'].includes(saved.animation)) prefs.animation = saved.animation
+    if (saved.theme && ['跟随系统', '纸白', '暖纸', '夜读'].includes(saved.theme)) prefs.theme = saved.theme
+    if (saved.animation && ['无动画', '淡入淡出', '横向揭页'].includes(saved.animation)) prefs.animation = saved.animation
     if (saved.flow === 'scrolled-doc' || (desktop && saved.flow === 'two-page')) prefs.flow = saved.flow
-    if (Number.isFinite(saved.size)) prefs.size = Math.max(75, Math.min(180, saved.size))
-  } catch { /* A new profile starts with publisher typography. */ }
+    if (typeof saved.size === 'number' && Number.isFinite(saved.size)) prefs.size = Math.max(75, Math.min(180, saved.size))
+  }
   return prefs
 }
 

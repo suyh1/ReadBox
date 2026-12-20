@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,21 @@ def notes():
                 groups[group].append(entry)
     if not any(groups.values()):
         raise ValueError(f"缺少 notes/{VERSION} 下的中文更新说明")
-    lines = [f"## ReadBox {VERSION} 更新内容"]
+    lines = [
+        "## 选择安装包",
+        "",
+        "Windows 选择 x64 EXE。Linux 选择与设备匹配的 amd64 或 arm64 DEB。",
+        "Android 8.0 及以上只需下载下表中的一个 APK。升级时使用相同签名的安装包覆盖安装。",
+        "原生库在 APK 中已压缩，安装时会解压，请预留额外空间。",
+        "",
+        "| Android 设备 | 安装包 |",
+        "| --- | --- |",
+        f"| 64 位 ARM 手机、平板 | `ReadBox-{VERSION}-android-arm64-v8a.apk` |",
+        f"| 32 位 ARM 设备 | `ReadBox-{VERSION}-android-armeabi-v7a.apk` |",
+        f"| x86_64 设备或模拟器 | `ReadBox-{VERSION}-android-x86_64.apk` |",
+        "",
+        f"## ReadBox {VERSION} 更新内容",
+    ]
     for group, entries in groups.items():
         if entries:
             lines.extend(["", f"### {group}", ""] + [f"- {entry}" for entry in entries])
@@ -40,6 +55,12 @@ def checksums(directory):
     for file in files:
         if not file.is_file() or not file.stat().st_size:
             raise ValueError(f"安装包为空或缺失：{file}")
+        if file.suffix == ".apk":
+            abi = file.stem.split("-android-")[-1]
+            with zipfile.ZipFile(file) as apk:
+                native = [item for item in apk.infolist() if item.filename.startswith("lib/") and item.filename.endswith(".so")]
+                if not native or any(not item.filename.startswith(f"lib/{abi}/") or item.compress_type != zipfile.ZIP_DEFLATED for item in native):
+                    raise ValueError(f"原生库架构或压缩方法不匹配：{file}")
         with file.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         lines.append(f"{digest}  {file.name}")

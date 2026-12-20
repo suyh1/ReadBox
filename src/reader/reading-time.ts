@@ -18,6 +18,7 @@ export function addInterval(days: Map<string, number>, end: number, ms: number) 
 }
 
 export function duration(ms: number) {
+  if (ms > 0 && ms < 1000) return '不足 1 秒'
   const seconds = Math.floor(ms / 1000)
   const minutes = Math.floor(seconds / 60)
   const hours = Math.floor(minutes / 60)
@@ -29,6 +30,7 @@ export function useReadingTime(id: string, onFailure: () => void) {
   const elapsed = ref(0)
   let started: number | undefined
   let ready = false
+  let suspended = false
   let pending = new Map<string, number>()
   let ticks = 0
   let interval = 0
@@ -53,10 +55,10 @@ export function useReadingTime(id: string, onFailure: () => void) {
   }
   function visibility() {
     tick()
-    if (ready && !document.hidden && (window.readbox ? desktopActive : document.hasFocus())) started = performance.now()
+    if (ready && !suspended && !document.hidden && (window.readbox ? desktopActive : document.hasFocus())) started = performance.now()
     else { started = undefined; save() }
   }
-  function pause() {
+  function stopClock() {
     tick()
     started = undefined
     save()
@@ -73,18 +75,23 @@ export function useReadingTime(id: string, onFailure: () => void) {
     document.addEventListener('visibilitychange', visibility)
     window.addEventListener('focus', visibility)
     window.addEventListener('blur', visibility)
-    window.addEventListener('pagehide', pause)
+    window.addEventListener('pagehide', stopClock)
     window.addEventListener('pageshow', visibility)
   })
   onBeforeUnmount(() => {
-    pause()
+    stopClock()
     stopObserving?.()
     clearInterval(interval)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('focus', visibility)
     window.removeEventListener('blur', visibility)
-    window.removeEventListener('pagehide', pause)
+    window.removeEventListener('pagehide', stopClock)
     window.removeEventListener('pageshow', visibility)
   })
-  return { elapsed, start() { ready = true; visibility() } }
+  return {
+    elapsed,
+    start() { ready = true; visibility() },
+    pause() { suspended = true; stopClock() },
+    resume() { suspended = false; visibility() },
+  }
 }

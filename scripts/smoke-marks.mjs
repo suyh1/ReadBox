@@ -63,8 +63,7 @@ async function device(options = {}, savedPreferences) {
 }
 async function settings(p) {
   await button(p, '阅读设置').click()
-  const details = p.locator('.preferences details')
-  if (await details.getAttribute('open') === null) await details.locator('summary').click()
+  await button(p, '管理同步').click()
 }
 async function configure(p) {
   await settings(p)
@@ -107,8 +106,7 @@ async function noteAction(p, text, action, replacement) {
     await button(p, '保存笔记').click()
     await p.locator('.reader-dialog[open]').waitFor({ state: 'hidden' })
   } else {
-    if (action === '移除') await row.waitFor({ state: 'detached' })
-    else await p.getByText('此处有多个版本').first().waitFor({ state: 'hidden' })
+    await row.waitFor({ state: 'detached' })
     await close(p)
   }
 }
@@ -263,7 +261,19 @@ try {
   assert.ok(collisions >= 1)
   assert.deepEqual(cloud().marks.map(m => m.note).sort(), ['乙端修改','甲端修改'])
   await sync(a)
-  await noteAction(a, '甲端修改', '采用此版')
+  await button(a, '书摘').click()
+  const filter = a.getByLabel('搜索本书书摘')
+  await filter.fill('甲端修改')
+  assert.equal(await a.locator('.mark').count(), 1)
+  assert.equal(await button(a, '采用此版').count(), 0)
+  await button(a, '对比版本').click()
+  await a.locator('.variant').getByText('乙端修改', { exact: true }).waitFor()
+  assert.equal(await button(a, '确认处理').isEnabled(), false)
+  await a.locator('label.variant').filter({ hasText: '甲端修改' }).getByRole('radio').check()
+  await button(a, '确认处理').click()
+  await filter.fill('')
+  assert.equal(await a.locator('.mark').count(), 1)
+  await close(a)
   await sync(a)
   await sync(b)
   assert.deepEqual(cloud().marks.map(m => m.note), ['甲端修改'])

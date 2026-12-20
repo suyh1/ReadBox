@@ -21,6 +21,16 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.Button
+import android.widget.LinearLayout
+import android.util.Base64
+import android.webkit.URLUtil
+import java.io.InputStream
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebResponse
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
@@ -29,6 +39,14 @@ class MainActivity : Activity() {
     private lateinit var view: GeckoView
     private val session = GeckoSession()
 
+    private var port: WebExtension.Port? = null
+    private var extension: WebExtension? = null
+    private val shared = mutableListOf<Uri>()
+    private var sending = false
+    private val nextChunk = Semaphore(0)
+    private var pendingDownload: InputStream? = null
+    private var lastBatch = emptyList<File>()
+    private var painted = false
     private var reading = false
     private var panelOpen = false
     private var libraryUrl: String? = null
@@ -71,6 +89,7 @@ class MainActivity : Activity() {
 
     private fun readerBack() {
         if (panelOpen) session.goBack(false)
+        else if (reading && port != null) send("back")
         else libraryUrl?.let { session.loadUri(it) }
     }
 
@@ -104,6 +123,117 @@ class MainActivity : Activity() {
         if (reading || panelOpen) readerBack() else super.onBackPressed()
     }
 
+    private fun send(kind: String, value: String = "") {
+        port?.postMessage(JSONObject().put("kind", kind).put("value", value))
+    }
+
+    private fun status(text: String) {
+        send("status", text)
+        if (text.isNotEmpty() && (port == null || reading)) {
+            Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun nameOf(uri: Uri): String {
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull()
+        return name?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "book.epub"
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acceptShare(source: Intent) {
+        val uris = when (source.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(source.data)
+            Intent.ACTION_SEND -> listOfNotNull(source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }
+        // Never use this activity as a generic file reader for arbitrary paths.
+        shared.addAll(uris.filter { it.scheme == "content" && it.authority != packageName })
+        deliverShares()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        acceptShare(intent)
+    }
+
+    private fun deliverShares() {
+        val destination = port ?: return
+        if (sending || shared.isEmpty()) return
+        val batch = shared.toList()
+        shared.clear()
+        sending = true
+        nextChunk.drainPermits()
+        Thread {
+            val failed = mutableListOf<String>()
+            val buffer = ByteArray(192 * 1024)
+            for ((index, uri) in batch.withIndex()) {
+                val name = nameOf(uri)
+                runOnUiThread { if (port === destination) send("status", "读取文件 ${index + 1}/${batch.size} · $name") }
+                runCatching {
+                    requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            val payload = Base64.encodeToString(buffer, 0, count, Base64.NO_WRAP)
+                            runOnUiThread { if (port === destination) send("chunk", payload) }
+                            check(nextChunk.tryAcquire(15, TimeUnit.SECONDS) && port === destination)
+                        }
+                    }
+                    runOnUiThread { if (port === destination) send("file", name) }
+                }.onFailure {
+                    failed.add(name)
+                    runOnUiThread { if (port === destination) send("failed") }
+                }
+                if (port !== destination) break
+            }
+            runOnUiThread {
+                sending = false
+                if (port === destination) {
+                    send("end")
+                    status(if (failed.isEmpty()) "" else "无法读取：" + failed.joinToString())
+                } else if (!isDestroyed) shared.addAll(batch)
+                deliverShares()
+            }
+        }.start()
+    }
+
+    private val bridge = object : WebExtension.MessageDelegate {
+        override fun onConnect(connection: WebExtension.Port) {
+            val origin = connection.sender.url.substringBefore('?').substringBefore('#')
+            if (origin != libraryUrl || !connection.sender.isTopLevel ||
+                (connection.sender.session != null && connection.sender.session !== session)) {
+                connection.disconnect()
+                return
+            }
+            port = connection
+            connection.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    if (port !== this@MainActivity.port) return
+                    when (message) {
+                        "next" -> nextChunk.release()
+                        "copied" -> {
+                            val completed = lastBatch
+                            lastBatch = emptyList()
+                            Thread { completed.forEach { it.deleteRecursively() } }.start()
+                        }
+                    }
+                }
+                override fun onDisconnect(port: WebExtension.Port) {
+                    if (port === this@MainActivity.port) {
+                        this@MainActivity.port = null
+                        nextChunk.release()
+                    }
+                }
+            })
+            deliverShares()
+        }
+    }
+
     private fun setupFilePicker() {
         session.promptDelegate = object : GeckoSession.PromptDelegate {
             override fun onFilePrompt(session: GeckoSession, prompt: FilePrompt): GeckoResult<PromptResponse> {
@@ -113,7 +243,9 @@ class MainActivity : Activity() {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
-                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/epub+zip", "application/octet-stream", "application/zip"))
+                    val backup = prompt.mimeTypes?.contains("application/zip") == true
+                    putExtra(Intent.EXTRA_MIME_TYPES, if (backup) arrayOf("application/zip", "application/octet-stream")
+                        else arrayOf("application/epub+zip", "application/octet-stream", "application/zip"))
                     putExtra(Intent.EXTRA_ALLOW_MULTIPLE, prompt.type == FilePrompt.Type.MULTIPLE)
                 }
                 try {
@@ -121,7 +253,7 @@ class MainActivity : Activity() {
                 } catch (error: android.content.ActivityNotFoundException) {
                     pendingFile = null
                     result.complete(prompt.dismiss())
-                    Toast.makeText(this@MainActivity, "系统文件选择器不可用", Toast.LENGTH_LONG).show()
+                    status("系统文件选择器不可用。请从文件管理器选择 EPUB，用 ReadBox 打开。")
                 }
                 return result
             }
@@ -130,6 +262,26 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 2) {
+            val input = pendingDownload ?: return
+            pendingDownload = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                input.close()
+                return
+            }
+            Thread {
+                val success = runCatching {
+                    input.use { source ->
+                        requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { output -> source.copyTo(output) }
+                    }
+                }.isSuccess
+                runOnUiThread {
+                    if (!isDestroyed) Toast.makeText(this, if (success) "文件已保存" else "保存失败，请检查空间和写入权限", Toast.LENGTH_LONG).show()
+                }
+            }.start()
+            return
+        }
         if (requestCode != 1) return
         val (prompt, result) = pendingFile ?: return
         val clips = data?.clipData
@@ -142,32 +294,86 @@ class MainActivity : Activity() {
         }
         // Document providers may only expose streams. Gecko expects readable local paths.
         Thread {
-            val copies = runCatching {
-                uris.map { uri ->
+            val copies = mutableListOf<Uri>()
+            val dirs = mutableListOf<File>()
+            val failures = mutableListOf<String>()
+            for ((index, uri) in uris.withIndex()) {
+                if (isDestroyed) break
+                val name = nameOf(uri)
+                runOnUiThread { send("status", "读取文件 ${index + 1}/${uris.size} · $name") }
+                val dir = File(importDir, UUID.randomUUID().toString())
+                runCatching {
                     require(uri.scheme == "content")
-                    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                        if (it.moveToFirst()) it.getString(0) else null
-                    }
-                    val dir = File(importDir, UUID.randomUUID().toString())
                     check(dir.mkdirs())
-                    val safeName = name?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "book.epub"
-                    val file = File(dir, safeName)
+                    val file = File(dir, name)
                     requireNotNull(contentResolver.openInputStream(uri)).use { input ->
                         file.outputStream().use { output -> input.copyTo(output) }
                     }
-                    Uri.fromFile(file)
-                }.toTypedArray()
+                    dirs.add(dir)
+                    copies.add(Uri.fromFile(file))
+                }.onFailure { error ->
+                    dir.deleteRecursively()
+                    val message = when {
+                        error is SecurityException -> "缺少访问权限"
+                        error.message?.contains("ENOSPC") == true -> "存储空间不足"
+                        else -> "文件不可读"
+                    }
+                    failures.add("$name（$message）")
+                }
             }
             runOnUiThread {
                 pendingFile = null
                 if (isDestroyed || prompt.isComplete) return@runOnUiThread
-                copies.onSuccess { result.complete(prompt.confirm(applicationContext, it)) }
-                    .onFailure {
-                        result.complete(prompt.dismiss())
-                        Toast.makeText(this, "无法读取所选文件，请检查存储空间后重试", Toast.LENGTH_LONG).show()
-                    }
+                lastBatch = dirs
+                status(failures.joinToString("，"))
+                if (copies.isNotEmpty()) result.complete(prompt.confirm(applicationContext, copies.toTypedArray()))
+                else result.complete(prompt.dismiss())
             }
         }.start()
+    }
+
+    private fun loadingFailed() {
+        if (isDestroyed || isFinishing) return
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(64, 64, 64, 64)
+        }
+        container.addView(TextView(this).apply { text = "本地界面加载失败。书库已保留，请重试。" })
+        container.addView(Button(this).apply { text = "重试"; setOnClickListener { recreate() } })
+        container.addView(Button(this).apply { text = "退出"; setOnClickListener { finish() } })
+        setContentView(container)
+    }
+
+    private fun setupContent() {
+        session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onFirstContentfulPaint(session: GeckoSession) { painted = true }
+            override fun onCrash(session: GeckoSession) { loadingFailed() }
+            override fun onKill(session: GeckoSession) { loadingFailed() }
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                val stream = response.body ?: return
+                if (pendingDownload != null || !response.uri.startsWith("blob:moz-extension:")) {
+                    stream.close()
+                    return
+                }
+                val mime = response.headers["Content-Type"]?.substringBefore(';') ?: "application/octet-stream"
+                val filename = URLUtil.guessFileName(response.uri, response.headers["Content-Disposition"], mime)
+                val name = if (mime == "application/zip" && !filename.endsWith(".zip")) "ReadBox.zip" else filename
+                val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mime
+                    putExtra(Intent.EXTRA_TITLE, name)
+                }
+                pendingDownload = stream
+                try { startActivityForResult(save, 2) }
+                catch (error: android.content.ActivityNotFoundException) {
+                    pendingDownload = null
+                    stream.close()
+                    Toast.makeText(this@MainActivity, "系统文件保存器不可用", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        view.postDelayed({ if (!painted && !isDestroyed) loadingFailed() }, 30000)
     }
 
     @Suppress("DEPRECATION")
@@ -195,6 +401,13 @@ class MainActivity : Activity() {
         updateSystemBars()
         setupNavigation()
         setupFilePicker()
+        setupContent()
+        if (savedInstanceState == null) acceptShare(intent)
+        val own = importDir
+        Thread {
+            own.parentFile?.listFiles()?.filter { it != own && it.lastModified() < System.currentTimeMillis() - 86400000L }
+                ?.forEach { it.deleteRecursively() }
+        }.start()
         session.open(runtime)
         view.setSession(session)
         runtime.webExtensionController.ensureBuiltIn("resource://android/assets/ui/", "ui@readbox.local")
@@ -202,17 +415,25 @@ class MainActivity : Activity() {
                 if (!isDestroyed && extension != null) {
                     val url = extension.metaData.baseUrl + "index.html"
                     libraryUrl = url
+                    this.extension = extension
+                    extension.setMessageDelegate(bridge, "readbox")
+                    session.webExtensionController.setMessageDelegate(extension, bridge, "readbox")
                     session.loadUri(url)
                 }
             }, { error ->
                 android.util.Log.e("ReadBox", "本地界面加载失败", error)
-                if (!isDestroyed) setContentView(TextView(this).apply { text = "本地界面加载失败" })
+                loadingFailed()
             })
     }
 
     override fun onDestroy() {
         pendingFile?.let { (prompt, result) -> if (!prompt.isComplete) result.complete(prompt.dismiss()) }
         pendingFile = null
+        extension?.setMessageDelegate(null, "readbox")
+        port?.disconnect()
+        port = null
+        nextChunk.release()
+        pendingDownload?.close()
         view.releaseSession()
         session.close()
         importDir.deleteRecursively()

@@ -60,8 +60,9 @@ with tempfile.TemporaryDirectory(dir=output) as temp:
 [Desktop Entry]
 Type=Application
 Name=ReadBox
-Comment=EPUB 阅读器
-Exec=/opt/readbox/readbox
+Comment=EPUB 离线阅读与书摘
+Exec=/opt/readbox/readbox %F
+MimeType=application/epub+zip;
 Icon=io.github.suyh1.readbox
 Terminal=false
 Categories=Office;Viewer;

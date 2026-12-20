@@ -113,7 +113,7 @@ wait_control '清晨，光从窗框的左侧落下来'
 tap_page 50
 wait_control '窗边的一页'
 # Gecko can report the chapter as the entire accessibility root. Tap the actual
-# bookmark button in the bottom toolbar and verify its persisted result on the shelf.
+# bookmark button in the top toolbar and verify its persisted result on the shelf.
 density=$(adb shell wm density | tr -d '\r' | awk 'END {print $NF}')
 coords=$(adb exec-out cat /sdcard/readbox-window.xml | python3 -c '
 import re, sys
@@ -121,17 +121,14 @@ import xml.etree.ElementTree as ET
 nodes = list(ET.parse(sys.stdin).iter("node"))
 def bounds(node):
     return list(map(int, re.findall(r"-?\d+", node.get("bounds"))))
-button = next((n for n in nodes if n.get("text") == "加书签"), None)
+button = next((n for n in nodes if "加书签" in [n.get("text"), n.get("content-desc")]), None)
 if button is not None:
     x1, y1, x2, y2 = bounds(button)
     print((x1+x2)//2, (y1+y2)//2)
 else:
-    chapter = next(n for n in nodes if n.get("class") == "android.webkit.WebView")
-    x1, _, x2, _ = bounds(chapter)
-    nav = next((n for n in nodes if n.get("resource-id") == "android:id/navigationBarBackground"), None)
-    safe_bottom = bounds(nav)[1] if nav is not None else bounds(nodes[0])[3]
-    # The last toolbar row overlays the page and has a 44 CSS pixel touch target.
-    print(x1 + (x2-x1)*9//10, safe_bottom - round(25 * int(sys.argv[1]) / 160))
+    _, y1, x2, _ = bounds(nodes[0])
+    density = int(sys.argv[1]) / 160
+    print(x2 - round(74 * density), y1 + round(24 * density))
 ' "$density")
 read -r x y <<< "$coords"
 echo "点击书签工具 ($x, $y)"
@@ -150,7 +147,8 @@ tap_page 50
 adb shell input keyevent KEYCODE_BACK
 wait_control '我的书房'
 wait_control '书摘' tap
-wait_control '书签' tap
+# The book-mark filter also contains “书签”. Target the actual result by chapter.
+wait_control '窗边的一页' tap
 wait_control '清晨，光从窗框的左侧落下来'
 tap_page 50
 adb shell input keyevent KEYCODE_BACK

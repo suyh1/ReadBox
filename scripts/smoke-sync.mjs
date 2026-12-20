@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+
+// T04, T09. An isolated Chromium profile, a real sample EPUB and two in-memory DAV folders.
+// No real files or external accounts are used.
+const root = fileURLToPath(new URL('../', import.meta.url))
+const server = await createServer({ root, logLevel: 'error',
+  server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+})
+const records = new Map()
+const requests = []
+let revision = 0
+let browser
+const errors = []
+const chapter = (page, expected) => page.waitForFunction(title =>
+  document.querySelector('.chapter-readout b')?.textContent === title, expected)
+const saved = page => page.evaluate(async () => {
+  const { listBooks } = await import('/src/reader/library.ts')
+  const [book] = await listBooks()
+  return { id: book.id, cfi: book.cfi, chapter: book.chapter, progress: book.progress,
+    pending: book.pendingPosition, queues: book.syncPositions }
+})
+try {
+  await server.listen()
+  browser = await chromium.launch({ channel: 'chrome' })
+  const page = await browser.newPage({ viewport: { width: 1140, height: 780 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', error => errors.push(error.message))
+  const button = name => page.getByRole('button', { name, exact: true })
+  async function click(name) {
+    await button(name).click()
+    if (name === '关闭面板') await page.locator('dialog.shelf-panel').waitFor({ state: 'detached' })
+  }
+  const origin = server.resolvedUrls.local[0]
+  await page.route('**/dav/**', async route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    requests.push([req.method(), path])
+    if (req.method() === 'PROPFIND') return route.fulfill({ status: 207, body: '<D:collection xmlns:D="DAV:"/>' })
+    const record = records.get(path)
+    if (req.method() === 'GET') return route.fulfill(record ?
+      { status: 200, headers: { etag: record.etag }, body: JSON.stringify(record.body) } : { status: 404 })
+    if (req.method() !== 'PUT') return route.fulfill({ status: 405 })
+    const headers = req.headers()
+    if (record ? headers['if-match'] !== record.etag : headers['if-none-match'] !== '*') {
+      return route.fulfill({ status: 412 })
+    }
+    records.set(path, { body: req.postDataJSON(), etag: '"' + ++revision + '"' })
+    await route.fulfill({ status: 201 })
+  })
+  await page.goto(origin)
+  await click('进度同步')
+  const url = page.getByLabel('WebDAV 目录 URL')
+  const user = page.getByLabel('用户名', { exact: true })
+  const password = page.getByLabel('应用密码', { exact: true })
+  const scope = page.getByLabel('同步范围')
+  await url.fill(origin + 'dav/a/')
+  await user.fill('account-a')
+  await password.fill('test-a')
+  await page.getByRole('radio', { name: '手动同步' }).check()
+  await page.getByLabel('同步书签、划线和笔记').check()
+  await click('保存设置')
+  await page.getByText('同步设置已保存。').waitFor()
+  await click('关闭面板')
+  await click('开始试读')
+  await chapter(page, '窗边的一页')
+  const first = await saved(page)
+  const recordPath = '/dav/a/ReadBox/' + first.id + '.json'
+  records.set(recordPath, { etag: '"initial"', body: { id: first.id, cfi: first.cfi,
+    chapter: first.chapter, progress: first.progress, updated: Date.now() - 60000 } })
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('PageDown')
+  await chapter(page, '折角与余白')
+  await click('加书签')
+  await button('已加书签').waitFor()
+  let local = await saved(page)
+  assert.equal(local.pending.progress, 33)
+  await click('返回书房')
+  await click('接着读')
+  await chapter(page, '折角与余白')
+  await page.waitForFunction(async () => (await import('/src/reader/sync.ts')).differences.value.length > 0)
+  const reopened = await saved(page)
+  assert.equal(reopened.progress, 33)
+  assert.equal(reopened.cfi, local.cfi)
+  assert.deepEqual(reopened.pending, local.pending)
+  assert.equal(revision, 0)
+  await page.keyboard.press('Escape')
+  await click('比较位置')
+  await click('转到云端位置')
+  await chapter(page, '窗边的一页')
+  await page.waitForFunction(async () => !(await import('/src/reader/sync.ts')).differences.value.length)
+  const adopted = await saved(page)
+  assert.equal(adopted.progress, 0)
+  assert.equal(adopted.pending, undefined)
+  assert.equal(Object.values(adopted.queues).some(q => q.previous?.cfi === local.cfi), true)
+  await page.keyboard.press('PageDown')
+  await chapter(page, '折角与余白')
+  local = await saved(page)
+  assert.equal(local.pending.progress, 33)
+  records.get(recordPath).body.updated += 5000
+  console.log('T04 通过 · 手动模式重开保留本地 33% 和待传位置，主动选择云端 0% 后保留可恢复的旧位置。')
+  await click('返回书房')
+  await click('进度同步')
+  await url.fill(origin + 'dav/b/')
+  await user.fill('account-b')
+  assert.equal(await password.inputValue(), '')
+  await password.fill('test-b')
+  assert.equal(await scope.inputValue(), 'none')
+  await page.getByRole('radio', { name: '自动同步' }).check()
+  await page.getByLabel('上传间隔（秒）').fill('1')
+  await click('保存设置')
+  await page.getByText('同步设置已保存。').waitFor()
+  assert.equal(await button('立即同步').isDisabled(), true)
+  await click('关闭面板')
+  await page.reload()
+  await page.waitForFunction(async () => (await import('/src/reader/sync.ts')).ready.value)
+  await page.evaluate(async () => {
+    const sync = await import('/src/reader/sync.ts')
+    sync.scheduleUpload('leave')
+    await sync.syncNow()
+    window.dispatchEvent(new Event('online'))
+  })
+  await page.waitForTimeout(1200)
+  assert.equal(requests.some(([, path]) => path.includes('/dav/b/')), false)
+  assert.deepEqual((await saved(page)).queues, local.queues)
+  await click('进度同步')
+  await url.fill(origin + 'dav/a/')
+  await user.fill('account-a')
+  await password.fill('test-a')
+  await scope.selectOption('all')
+  await page.getByRole('radio', { name: '手动同步' }).check()
+  await click('保存设置')
+  await page.getByText('同步设置已保存。').waitFor()
+  await click('立即同步')
+  await click('保留本机')
+  await click('立即同步')
+  await page.locator('.sync-status').filter({ hasText: '已上传 1 本书' }).waitFor()
+  assert.equal(records.get(recordPath).body.progress, 33)
+  assert.equal(records.get(recordPath.replace('.json', '.marks.json')).body.marks.length, 1)
+  assert.equal(requests.some(([, path]) => path.includes('/dav/b/')), false)
+  await click('关闭面板')
+  await page.locator('input[type=file]').first().setInputFiles(fileURLToPath(new URL('./fixtures/spreads.epub', import.meta.url)))
+  await page.locator('.reader.focused .page-info small').waitFor({ state: 'attached' })
+  await page.keyboard.press('Escape')
+  await click('返回书房')
+  await click('进度同步')
+  await url.fill(origin + 'dav/b/')
+  await user.fill('account-b')
+  await password.fill('test-b')
+  await scope.selectOption('selected')
+  assert.equal(await page.locator('.sync-book-list input').count(), 2)
+  await page.locator('.sync-book-list label').filter({ hasText: '书页之间' }).locator('input').check()
+  await click('保存设置')
+  await button('立即同步').click()
+  await page.locator('.sync-status').filter({ hasText: '书摘已同步' }).waitFor()
+  const selectedPath = recordPath.replace('/a/', '/b/')
+  assert.equal(records.get(selectedPath).body.progress, 33)
+  assert.equal(records.get(selectedPath.replace('.json', '.marks.json')).body.marks.length, 1)
+  assert.equal(requests.some(([, path]) => path.startsWith('/dav/b/ReadBox/') && path.endsWith('.json') && !path.includes(local.id)), false)
+  assert.deepEqual(errors, [])
+  console.log('T09 通过 · 新账户授权前无数据请求，原目标队列可恢复。显式选择一本后只传这本的进度和书摘。')
+} finally {
+  await browser?.close()
+  await server.close()
+}
