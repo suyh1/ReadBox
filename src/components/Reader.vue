@@ -361,6 +361,7 @@ function cancelTurns() {
   pageAnimation?.cancel()
 }
 function showPanel(name: string) {
+  if (name === '书摘' && panel.value === '对比版本') cancelSelection()
   cancelTurns()
   hideGuide()
   rememberListPosition()
@@ -402,6 +403,9 @@ function closePanel() {
     return
   }
   rememberListPosition()
+  // close fires on a later task. Clear only this editor's range, before a
+  // subsequent selection in the book can replace it.
+  if (panel.value === '写笔记' || panel.value === '对比版本') cancelSelection()
   dialog.value?.close()
 }
 function revealTools() {
@@ -432,7 +436,6 @@ function onReaderBack(event: Event) {
 }
 function afterDialog() {
   if (dialog.value?.open) return
-  if (panel.value === '写笔记' || panel.value === '对比版本') cancelSelection()
   if (['脚注', '书外链接', '查看插图', '查看表格'].includes(panel.value)) {
     (lastAnchor as HTMLElement | null)?.focus?.({ preventScroll: true })
     lastAnchor = null
