@@ -140,11 +140,11 @@ watch([query, kind, bookId, order], () => { limit.value = 50; expanded.value.cle
 <style scoped>
 .library-marks .value-picker { max-width: 12rem; flex: 0 1 auto; }
 .library-marks .value-picker select { text-overflow: ellipsis; }
-.mark-card { border-bottom: 1px solid var(--line); padding-block: 5px; }
-.mark-card .text-button { padding: 0 14px; }
-.versions { background: var(--soft); padding: 14px; border-radius: 10px; line-height: 1.7; overflow-wrap: anywhere; }
-.versions p { margin-bottom: 8px; white-space: pre-wrap; }
-.scope-tip { margin-top: 20px; color: var(--muted); font-size: .86rem; }
+.mark-card { border-bottom: 1px solid var(--line); padding-block: 2px; }
+.mark-card .text-button, .scope-tip .text-button { min-height: var(--hit-size); padding-inline: 10px; font-size: var(--ui-meta); }
+.versions { background: var(--soft); padding: 10px 12px; border-radius: var(--control-radius); line-height: 1.65; overflow-wrap: anywhere; }
+.versions p { margin-bottom: 6px; white-space: pre-wrap; }
+.scope-tip { margin-top: 14px; color: var(--muted); font-size: var(--ui-meta); line-height: 1.6; }
 @media (max-width: 650px) {
   .library-marks .collection-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; }
   .library-marks .search { grid-column: 1/-1; }

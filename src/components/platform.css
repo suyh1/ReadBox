@@ -1,34 +1,156 @@
+.sync-settings, .display-settings, .backup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.display-settings h3, .backup > strong, .sync-settings > fieldset > legend {
+  margin: 0;
+  font-size: var(--ui-lead);
+  font-weight: 600;
+}
+:is(.sync-settings, .backup) fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.platform-row, .sync-test, .sync-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.platform-row button, .sync-actions button { margin: 0; }
+.platform-row button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
 .platform-callout {
   display: grid;
-  gap: 8px;
-  padding: 14px;
+  gap: 6px;
+  padding: 10px 12px;
   color: var(--ink);
   background: var(--soft);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow-wrap: anywhere;
+  border-radius: calc(var(--control-radius) + 2px);
 }
-.platform-callout p { margin: 0; font-size: .88rem; line-height: 1.6; }
-.platform-callout article { border-top: 1px solid var(--line); padding-top: 10px; }
+.platform-callout article { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
 .platform-callout details { margin: 0; }
-.platform-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.platform-row button { margin: 0; }
-.platform-row button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
-.sync-settings .marks-opt-in { min-height: 44px; cursor: pointer; }
-.sync-book-list { overflow: auto; max-height: 220px; padding-inline: 8px; }
-.sync-book-list label { overflow-wrap: anywhere; }
-.sync-book-list input { flex: none; }
-.sync-settings select { width: 100%; min-height: 44px; }
+.platform-callout summary {
+  cursor: pointer;
+  border: 0;
+  padding-block: calc((var(--hit-size) - 1.5em) / 2);
+  font-size: var(--ui-text);
+  color: var(--accent);
+}
+.platform-callout p, .display-settings p, .backup p, .sync-settings .sync-status {
+  margin: 0;
+  font-size: var(--ui-meta);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sync-settings .sync-status, .display-settings p[role=status], .backup p[role=status] { color: var(--accent); }
+.sync-settings small[role=alert], .display-settings [role=alert] { color: var(--danger); }
+
+/* Keep the entire row clickable even when the checkbox itself is compact. */
+.sync-settings .marks-opt-in, .backup label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-height: var(--row-height);
+  cursor: pointer;
+}
+:is(.sync-settings, .backup) input[type=checkbox] {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+.sync-book-list, .backup .book-choices {
+  overflow: auto;
+  max-height: min(26dvh, calc(6 * var(--row-height)));
+  padding-inline: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.sync-book-list label + label, .backup .book-choices > * + * { border-top: 1px solid var(--line); }
+.backup { gap: 8px; }
+.backup fieldset .platform-row { justify-content: space-between; margin-bottom: 4px; }
+.backup .quiet { color: var(--accent); }
+.backup .book-choices p { padding-block: 5px; color: var(--ink); }
+.backup [role=status]:empty { position: absolute; }
+
+/* WebDAV appears in both the library panel and the narrower reader dialog. */
+.sync-settings { container-type: inline-size; }
+.sync-settings fieldset, .sync-fields { display: grid; gap: 8px; }
+.sync-settings > fieldset + fieldset { padding-top: 6px; border-top: 1px solid var(--line); }
+.sync-settings legend { padding: 0 8px 4px 0; }
+.sync-settings label, .sync-password { display: grid; align-content: start; gap: 4px; min-width: 0; margin: 0; }
+.sync-settings :is(input, select) { width: 100%; scroll-margin-bottom: calc(2 * var(--hit-size) + 16px); }
+.sync-settings .sync-setting { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.sync-setting input[type=number] { justify-self: end; width: min(100%, 8em); }
+.sync-test small { flex: 1 1 10rem; }
+.sync-password > div { position: relative; }
+.sync-password input { padding-right: var(--hit-size); }
+.sync-password button { position: absolute; right: 0; top: 50%; translate: 0 -50%; }
+@container (min-width: 360px) {
+  .sync-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 19em) {
+  .sync-settings .sync-setting:has(select) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+.sync-segments { display: flex; gap: 2px; padding: 2px; background: var(--soft); border-radius: var(--control-radius); }
+.sync-segments label { position: relative; flex: 1; align-content: stretch; }
+.sync-segments input { position: absolute; inset: 0; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.sync-segments span {
+  display: grid;
+  place-items: center;
+  min-height: var(--hit-size);
+  padding: 0 4px;
+  text-align: center;
+  color: var(--muted);
+  border-radius: calc(var(--control-radius) - 2px);
+}
+.sync-segments input:checked + span { color: var(--ink); background: var(--panel); font-weight: 600; box-shadow: 0 1px 3px #24263824; }
+.sync-segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sync-segments input:disabled + span { opacity: .6; }
+/* The save bar owns the bottom inset so scrolled text can't peek out below it. */
+:is(.shelf-panel .sheet-content, .reader .reader-dialog):has(.sync-settings) { padding-bottom: 0; }
 .sync-settings .platform-sticky {
   position: sticky;
   bottom: 0;
   z-index: 1;
   background: var(--panel);
-  padding-block: 8px;
+  border-top: 1px solid var(--line);
+  padding-block: 8px max(10px, var(--dock-bottom, env(safe-area-inset-bottom)));
 }
-.sync-settings :is(input, select) { scroll-margin-bottom: 96px; }
-.display-settings .shortcut-input { min-width: 0; width: 100%; text-overflow: ellipsis; }
-.display-settings .shortcut-input.recording { outline: 2px solid var(--accent); }
 @media (max-height: 500px) {
   .sync-settings .platform-sticky { position: static; }
+}
+
+.display-settings section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.display-settings section + section { border-top: 1px solid var(--line); padding-top: 12px; }
+.display-settings .data-directory { color: var(--ink); user-select: text; }
+.display-settings .shortcut-input { width: 100%; text-overflow: ellipsis; }
+.display-settings .shortcut-input.recording { outline: 2px solid var(--accent); }
+.display-settings .render-status { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.render-status .platform-row { flex-basis: 100%; margin-top: 4px; }
+.display-settings input[role=switch] { justify-self: end; cursor: pointer; }
+@media (forced-colors: none) {
+  .display-settings input[role=switch] {
+    appearance: none;
+    display: grid;
+    align-items: center;
+    width: calc(2 * var(--icon-size) + 6px);
+    height: calc(var(--icon-size) + 6px);
+    min-height: 0;
+    padding: 2px;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--soft);
+  }
+  .display-settings input[role=switch]::before {
+    content: '';
+    width: var(--icon-size);
+    height: var(--icon-size);
+    border-radius: 50%;
+    background: var(--panel);
+    box-shadow: 0 1px 3px #0004;
+  }
+  .display-settings input[role=switch]:checked { background: var(--accent); border-color: var(--accent); }
+  .display-settings input[role=switch]:checked::before { justify-self: end; }
 }

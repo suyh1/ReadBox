@@ -57,14 +57,19 @@ const emit = defineEmits<{ list: [] }>()
   </div>
 </template>
 <style scoped>
-.note-form { display:grid; gap:12px; overflow-wrap:anywhere; line-height:1.65 }
-.save-note { position:sticky; bottom:0 }
-.note-form summary { cursor:pointer; color:var(--muted); min-height:44px }
-.note-form p,.note-form blockquote { margin:0; white-space:pre-wrap; user-select:text }
-.note-form blockquote { max-height:22dvh; overflow:auto; margin:0; color:var(--muted) }
-.note-form textarea { margin-top:6px; line-height:1.75; min-height:135px; font-size:1rem }
-.variant { border:1px solid var(--line); border-radius:10px; padding:12px; cursor:pointer }
-.variant:has(:checked) { border-color:var(--accent); background:var(--soft) }
-.variant input { margin-right:10px }
-.variant span { display:block; margin-top:8px; white-space:pre-wrap }
+.note-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; line-height: 1.55; }
+.save-note { position: sticky; bottom: 0; }
+.note-form summary { cursor: pointer; color: var(--muted); min-height: var(--hit-size); font-size: var(--ui-meta); }
+.note-form label, .note-form button, .note-form p, .note-form blockquote { margin: 0; }
+.note-form p, .note-form blockquote { white-space: pre-wrap; user-select: text; }
+.note-form blockquote { max-height: 22dvh; overflow: auto; color: var(--muted); }
+.note-form textarea { display: block; margin-top: 4px; line-height: 1.6; min-height: 6em; font-size: var(--ui-text); }
+.note-form [role=alert] { color: var(--danger); }
+.variant {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 7px; min-height: var(--hit-size);
+  border: 1px solid var(--line); border-radius: var(--control-radius); padding: 7px 9px; cursor: pointer;
+}
+.variant:has(:checked) { border-color: var(--accent); background: var(--soft); }
+.variant input { margin: 0; }
+.variant span { grid-column: 2; white-space: pre-wrap; color: var(--muted); }
 </style>

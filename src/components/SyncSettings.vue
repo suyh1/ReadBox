@@ -164,8 +164,10 @@ async function save(clear = false) {
       </template>
     </section>
     <section v-if="davConfig" class="platform-callout">
-      <strong>{{ hostname }} · {{ davConfig.username.slice(0, 1) }}***</strong>
-      <small>{{ syncSummary }}<template v-if="lastSuccess && syncSummary !== lastSuccess"> · 上次完成 {{ lastSuccess }}</template></small>
+      <div class="platform-row">
+        <strong>{{ hostname }} · {{ davConfig.username.slice(0, 1) }}***</strong>
+        <small>{{ syncSummary }}<template v-if="lastSuccess && syncSummary !== lastSuccess"> · 上次完成 {{ lastSuccess }}</template></small>
+      </div>
       <small v-if="currentTask" role="status">{{ currentTask }}</small>
       <details v-if="pendingTitles.length">
         <summary>待上传 {{ pendingTitles.length }} 本</summary>
@@ -244,7 +246,7 @@ async function save(clear = false) {
     <fieldset :disabled="saving || testing">
       <legend>同步内容</legend>
       <small v-if="changedTarget" role="status">已更换目标。请重新选择要合并的书，原账户待传记录保留在本机。</small>
-      <label>同步范围
+      <label class="sync-setting">同步范围
         <select v-model="form.scope" @change="approveScope">
           <option value="none">仅连接，不传输数据</option>
           <option value="selected">选择书籍</option>
@@ -282,7 +284,7 @@ async function save(clear = false) {
             </label>
           </div>
         </fieldset>
-        <label v-if="form.rule !== 'leave'">上传间隔（秒）
+        <label v-if="form.rule !== 'leave'" class="sync-setting">上传间隔（秒）
           <input v-model.number="form.intervalSeconds" type="number" required min="1" max="3600" step="1" />
         </label>
       </template>

@@ -140,12 +140,12 @@ onMounted(async () => {
           @change="update(($event.target as HTMLInputElement).checked, $event.target as HTMLInputElement)"
         />
       </label>
-      <div v-if="settings" role="status">
+      <div v-if="settings" role="status" class="render-status">
         <p>{{ settings.gpuCompositing === null ? '本次绘制状态未知' : settings.gpuCompositing ? '当前使用 GPU 合成' : '当前使用软件合成' }}</p>
         <p>下次启动 · {{ settings.hardwareRequested ? '尝试硬件加速' : '使用软件绘制' }}</p>
         <p v-if="settings.forceSoftware">本次启动已强制使用软件绘制。</p>
         <p v-if="settings.restartRequired">设置已保存，下次启动时生效。</p>
-        <div class="platform-row">
+        <div v-if="settings.restartRequired || settings.forceSoftware || settings.hardwareRequested" class="platform-row">
           <button v-if="settings.restartRequired || settings.forceSoftware" @click="restart()">立即重启</button>
           <button v-if="settings.hardwareRequested && !settings.forceSoftware" @click="restart(true)">仅下次使用软件绘制</button>
         </div>

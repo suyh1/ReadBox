@@ -127,11 +127,33 @@ defineExpose({ close })
   </dialog>
 </template>
 <style>
-.shelf-panel { padding: 0; overflow: hidden; transform-origin: top left; width: min(500px, 92vw); }
+.shelf-panel {
+  --sheet-gutter: 18px;
+  width: min(476px, 92vw);
+  padding: 0;
+  overflow: hidden;
+  transform-origin: top left;
+}
 .morph-source { opacity: 0; }
 .shelf-panel[open] { display: flex; flex-direction: column; }
-.sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 10px 22px; border-bottom: 1px solid var(--line); flex: none; }
-.sheet-content { overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px 22px; }
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 8px;
+  padding: 8px calc(var(--sheet-gutter) - 6px) 8px var(--sheet-gutter);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-header h2 { font: 600 var(--ui-lead)/1.4 var(--sans); letter-spacing: 0; }
+.sheet-header .icon { color: var(--muted); }
+.sheet-header .icon:hover { background: var(--soft); color: var(--ink); }
+.sheet-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px var(--sheet-gutter) var(--sheet-gutter);
+  scroll-padding-block: 12px;
+}
 .shelf-panel .cover { transform-origin: top left; }
 .shelf-panel .grip { display: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -139,13 +161,13 @@ defineExpose({ close })
   .panel-open .shelf { transform: scale(.987); }
 }
 @media (max-width: 650px) {
-  .shelf-panel { margin: auto 0 0; width: 100%; max-width: none; max-height: 95dvh; border-radius: 22px 22px 0 0;
+  .shelf-panel { --sheet-gutter: 16px; margin: auto 0 0; width: 100%; max-width: none; max-height: 95dvh; border-radius: 16px 16px 0 0;
     height: var(--drag-height, min(86dvh, 760px, max(384px, 66dvh))); }
   .shelf-panel.expanded { height: var(--drag-height, min(86dvh, 760px)); }
-  .shelf-panel .grip { display: grid; flex: none; touch-action: none; place-items: center; margin: 0; width: 100%; min-height: 44px; border: 0; background: transparent; cursor: ns-resize; }
-  .grip span { height: 4px; width: 38px; border-radius: 4px; background: var(--muted); }
-  .sheet-header { padding-top: 0; }
-  .sheet-content { padding: 14px 16px max(22px, env(safe-area-inset-bottom)); }
+  .shelf-panel .grip { display: grid; flex: none; touch-action: none; place-items: center; margin: 0; width: 100%; min-height: var(--hit-size); border: 0; background: transparent; cursor: ns-resize; }
+  .grip span { height: 4px; width: 34px; border-radius: 4px; background: var(--muted); }
+  .sheet-header { padding-block: 0 4px; }
+  .sheet-content { padding-block: 12px max(16px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 650px) and (prefers-reduced-motion: no-preference) {
   .shelf-panel:not(.dragging) { transition: height 340ms cubic-bezier(.2,1.16,.3,1); }

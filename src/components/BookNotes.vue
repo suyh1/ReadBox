@@ -63,19 +63,20 @@ function reset() {
   </section>
 </template>
 <style scoped>
-.notebook { min-width:0; line-height:1.6; overflow-wrap:anywhere }
-.chapter-only { min-height:44px; display:flex; gap:6px; align-items:center; font-size:.88rem }
-.chapter-only input { width:18px; height:18px }
-.drafts, .exports { display:grid; gap:6px; margin:10px 0 }
-.note-feedback, .notes-order { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px }
-.note-feedback, .drafts { background:var(--soft); border-radius:10px; padding:9px; font-size:.9rem }
-.notes-order select { font-size:.88rem }
-.mark small { color:var(--muted) }
-.mark .has-conflict { color:var(--danger); font-weight:600 }
-.mark p { white-space:pre-wrap; margin:10px 0; user-select:text }
-.mark .quoted { border-left:3px solid var(--selection); padding-left:10px; color:var(--muted) }
-.row-actions { display:flex; flex-wrap:wrap; gap:6px }
-.row-actions button { flex:1; padding:4px 8px }
-.row-actions button:first-child { color:var(--accent) }
-.mark-filters button { padding-inline:9px; min-height:44px }
+.notebook { min-width: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.chapter-only { display: flex; align-items: center; gap: 5px; min-height: var(--hit-size); margin: 0; font-size: var(--ui-meta); }
+.chapter-only input { width: var(--icon-size); height: var(--icon-size); margin: 0; }
+.drafts, .exports { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin: 8px 0; }
+.drafts button, .exports button { margin: 0; }
+.note-feedback, .notes-order { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.note-feedback, .drafts { background: var(--soft); border-radius: var(--control-radius); padding: 7px 9px; font-size: var(--ui-meta); }
+.notes-order select { font-size: var(--ui-meta); max-width: 100%; }
+.mark small { color: var(--muted); }
+.mark .has-conflict { color: var(--danger); font-weight: 600; }
+.mark p { white-space: pre-wrap; margin: 5px 0 8px; user-select: text; }
+.mark .quoted { border-left: 2px solid var(--selection); padding-left: 8px; color: var(--muted); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.row-actions button { flex: 1 0 auto; margin: 0; padding: 3px 6px; font-size: var(--ui-meta); }
+.row-actions button:first-child { color: var(--accent); }
+.mark-filters button { padding-inline: 6px; min-height: var(--control-height); font-size: var(--ui-meta); font-variant-numeric: tabular-nums; }
 </style>

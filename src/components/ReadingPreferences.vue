@@ -147,15 +147,19 @@ function restoreTypography() {
   </fieldset>
 </template>
 <style scoped>
-.size-control,.preferences-scope { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap }
-.preferences-scope { color:var(--muted); font-size:.9rem }
-.size-control input { width:0; min-width:48px; flex:1; padding:0; accent-color:var(--accent) }
-.size-control button { width:44px; padding:0; color:var(--accent); font-weight:600 }
-.size-control .size-value { width:auto; font-size:.88rem; font-variant-numeric:tabular-nums }
-.pairs,.pairs label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:44px }
-.pairs input { width:18px; height:18px }
-.size-row { padding-top:8px; font-size:.9rem }
-.setting-row { grid-template-columns:minmax(4em,auto) minmax(0,1fr) }
-.setting-row .value-picker { justify-self:end; max-width:100% }
-.setting-row select { width:100% }
+.size-control, .preferences-scope { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.preferences-scope { color: var(--muted); }
+.preferences-scope button { margin: 0; font-size: var(--ui-meta); padding-inline: 5px; }
+.size-control input { width: 0; min-width: 48px; flex: 1; padding: 0; accent-color: var(--accent); }
+.size-control button { min-width: var(--hit-size); min-height: var(--hit-size); margin: 0; padding: 0; color: var(--accent); font-weight: 600; }
+.size-control .size-value { font-size: var(--ui-meta); font-variant-numeric: tabular-nums; }
+.pairs, .pairs label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: var(--hit-size); margin: 0; font-size: var(--ui-meta); }
+.pairs { column-gap: 14px; }
+.pairs input { width: var(--icon-size); height: var(--icon-size); margin: 0; }
+.size-row { padding-top: 5px; font-size: var(--ui-meta); font-variant-numeric: tabular-nums; }
+.setting-row { grid-template-columns: minmax(4em, auto) minmax(0, 1fr); }
+.setting-row .value-picker { justify-self: end; max-width: 100%; }
+.setting-row select { width: 100%; text-overflow: ellipsis; }
+.type-actions { flex-wrap: wrap; row-gap: 0; }
+.type-actions button { margin: 0; flex-wrap: wrap; }
 </style>

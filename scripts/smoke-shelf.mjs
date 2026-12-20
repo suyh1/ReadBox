@@ -22,7 +22,28 @@ try {
   await page.goto(origin)
   await button('开始试读').waitFor()
   await click('书架')
+  // Keep desktop controls compact without shrinking the touch navigation.
+  const measureShelf = () => page.evaluate(() => {
+    const element = selector => document.querySelector(selector)
+    const height = selector => element(selector).getBoundingClientRect().height
+    return {
+      title: parseFloat(getComputedStyle(element('.heading h1')).fontSize),
+      text: parseFloat(getComputedStyle(element('.import-action')).fontSize),
+      action: height('.import-action'),
+      navigation: height('.destinations button'),
+    }
+  })
+  const mobile = await measureShelf()
+  assert.ok(mobile.navigation >= 44 && mobile.action >= 36 && mobile.action < mobile.navigation)
+  await page.setViewportSize({ width: 1200, height: 800 })
+  const desktop = await measureShelf()
+  assert.ok(desktop.text >= 13 && desktop.text <= 14 && desktop.title <= 24)
+  assert.ok(desktop.action >= 30 && desktop.action <= 36 && desktop.navigation <= 40)
+  await page.setViewportSize({ width: 320, height: 640 })
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  assert.ok((await measureShelf()).text >= mobile.text * 2)
+  const sort = page.getByRole('combobox', { name: '书架排序' })
+  assert.ok(await sort.evaluate(el => el.clientHeight >= parseFloat(getComputedStyle(el).lineHeight)))
   const search = page.getByRole('searchbox', { name: '搜索书名或作者' })
   assert.ok((await search.boundingBox()).width >= 100)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -54,6 +75,10 @@ try {
   await page.keyboard.press('Control+f')
   await page.waitForFunction(() => document.activeElement?.id === 'shelf-search')
   await search.fill('书页之间')
+  await button('清空搜索').waitFor()
+  const field = await page.locator('.search').boundingBox()
+  const sortField = await sort.boundingBox()
+  assert.ok(Math.abs(field.height - sortField.height) < 1 && Math.abs(field.y - sortField.y) < 1)
   await click('书籍详情')
   const action = button('开始阅读')
   const rect = await action.boundingBox()
@@ -94,7 +119,6 @@ try {
   await page.reload()
   await page.getByText('2000 本图书', { exact: true }).waitFor()
   const range = page.getByRole('combobox', { name: '跳到书架范围' })
-  const sort = page.getByRole('combobox', { name: '书架排序' })
   await sort.selectOption('导入时间')
   assert.equal(await books.count(), 48)
   await button('下一页').press('Enter')

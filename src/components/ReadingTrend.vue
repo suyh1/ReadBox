@@ -103,13 +103,13 @@ onUnmounted(() => {
       <div class="trend-readout">
         <small v-if="!summary">{{ selected === today ? '今天' : prettyDate(selected) }} · 近 {{ period }} 天共 {{ duration(total) }} · 阅读 {{ values.filter(Boolean).length }} 天</small>
         <div class="meter" :aria-label="duration(selectedMs)" role="img">
-          <template v-for="(part, i) in [String(minutes), seconds]" :key="i">
-            <span v-for="(digit, place) in part" :key="part.length - place" class="digit" aria-hidden="true">
+          <span v-for="(part, i) in [String(minutes), seconds]" :key="i" class="time-part" aria-hidden="true">
+            <span v-for="(digit, place) in part" :key="part.length - place" class="digit">
               <span :style="{ transform: 'translateY(-' + Number(digit) + 'em)' }">
                 <i v-for="n in 10" :key="n">{{ n - 1 }}</i>
               </span>
-            </span><small aria-hidden="true">{{ i ? '秒' : '分' }}</small>
-          </template>
+            </span><small>{{ i ? '秒' : '分' }}</small>
+          </span>
         </div>
       </div>
       <div v-if="!summary" class="trend-graph">
@@ -156,20 +156,53 @@ onUnmounted(() => {
   </section>
 </template>
 <style scoped>
-.trend { grid-column: 1 / -1; min-width: 0; scroll-margin-top: 80px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: clamp(18px, 3vw, 32px); }
-.trend-head, .axis { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.periods { display: flex; gap: 2px; padding: 3px; background: var(--soft); border-radius: 22px; }
-.periods button { min-height: 44px; padding: 3px 12px; font-size: .8rem; background: transparent; border: 0; border-radius: inherit; }
-.periods [aria-pressed=true] { background: var(--panel); box-shadow: 0 1px 3px #24263024; }
-.trend-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; align-items: center; margin-top: 10px; }
-.meter { display: flex; align-items: baseline; margin: 3px 0 8px; font-size: clamp(1.55rem, 3vw, 2.3rem); line-height: 1; font-variant-numeric: tabular-nums; }
-.meter small { font-size: .75rem; margin-inline: 3px 7px; }
-.digit { height: 1em; overflow: hidden; display: inline-block; }
+.trend {
+  --meter-size: clamp(1.875rem, 3vw, 2.125rem);
+  --summary-size: clamp(1.625rem, 2.5vw, 1.8125rem);
+  grid-column: 1 / -1;
+  min-width: 0;
+  scroll-margin-top: 64px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(14px, 2vw, 22px);
+  font-variant-numeric: tabular-nums;
+}
+.trend-head, .axis { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.trend-head { flex-wrap: wrap; }
+.trend-head h2 { display: flex; align-items: center; gap: 6px; font: 600 var(--ui-lead)/1.4 var(--sans); letter-spacing: 0; }
+.trend-head h2 svg { width: var(--icon-size); height: var(--icon-size); color: var(--accent); }
+.periods { display: flex; gap: 2px; padding: 2px; background: var(--soft); border-radius: calc(var(--control-radius) + 2px); }
+.periods button {
+  min-width: var(--hit-size);
+  padding: 2px 10px;
+  font-size: var(--ui-meta);
+  background: transparent;
+  border: 0;
+}
+.periods [aria-pressed=true] { background: var(--panel); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px #24263024; }
+.trend-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 8px; }
+.trend-readout small, .goal-summary small, .axis { color: var(--muted); line-height: 1.55; }
+.meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-block: 4px 0;
+  color: var(--accent);
+  font-size: var(--meter-size);
+  font-weight: 550;
+  line-height: 1;
+}
+.time-part { display: inline-flex; align-items: flex-end; }
+.time-part small { margin: 0 0 .12em 3px; font-size: var(--ui-meta); font-weight: 400; line-height: 1.15; }
+.digit { height: 1em; overflow: hidden; }
 .digit > span, .digit i { display: block; height: 1em; font-style: normal; }
-@media (prefers-reduced-motion: no-preference) { .digit > span { transition: transform 260ms cubic-bezier(.2,.82,.24,1); } }
-.goal-pill { border-radius: 99px; min-height: 44px; padding: 3px 12px; font-size: .8rem; color: var(--accent); background: var(--soft); border-color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .digit > span { transition: transform 260ms cubic-bezier(.2,.82,.24,1); }
+}
 .trend-graph { min-width: 0; padding-inline: 8px; }
-.plot { position: relative; height: clamp(120px, 20vh, 220px); color: var(--accent); }
+.plot { position: relative; height: clamp(112px, 20vh, 200px); color: var(--accent); }
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .plot path, .plot polyline { fill: none; stroke: currentColor; vector-effect: non-scaling-stroke; }
 .plot polyline { stroke-width: 2; stroke-linejoin: round; }
@@ -179,31 +212,49 @@ onUnmounted(() => {
 .point { position: absolute; width: 10px; height: 10px; border: 2px solid var(--panel); border-radius: 100%; background: var(--accent); translate: -50% -50%; pointer-events: none; }
 .plot input { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 100%; opacity: 0; margin: 0; padding: 0; border: 0; cursor: ew-resize; touch-action: pan-y; }
 .plot:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
-.axis { font-size: .73rem; margin-top: 6px; }
-.trend-skeleton { height: 75px; margin-top: 10px; }
-h2 { display: flex; align-items: center; gap: .5rem; font-family: inherit; font-size: 1.1rem; }
-h2 svg { width: 18px; color: var(--accent); }
-.trend-head { flex-wrap: wrap; }
-.meter { font: 500 clamp(2.15rem, 4vw, 3.25rem)/1 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; color: var(--accent); }
-.day-step { display: flex; justify-content: center; align-items: center; gap: 12px; color: var(--muted); }
-.goal-summary { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
-.goal-summary progress { width: 100%; height: 5px; border: 0; background: var(--soft); border-radius: 12px; overflow: hidden; accent-color: var(--accent); }
+.axis { font-size: var(--ui-caption); margin-top: 4px; }
+.axis span:first-child { flex-shrink: 0; }
+.trend-skeleton { min-height: 60px; margin-top: 8px; padding: 10px; color: var(--muted); border-radius: var(--control-radius); }
+.day-step { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; color: var(--muted); font-size: var(--ui-meta); }
+.day-step span { min-width: 6em; text-align: center; color: var(--ink); }
+.day-step .quiet { min-height: var(--hit-size); color: var(--accent); }
+.breakdown h3 { font-size: var(--ui-text); font-weight: 600; margin: 0 0 4px; }
+.breakdown button { width: 100%; min-height: var(--row-height); border: 0; justify-content: space-between; text-align: left; padding: 4px 6px; }
+.breakdown button span { min-width: 0; overflow-wrap: anywhere; }
+.breakdown button small { flex: none; color: var(--muted); }
+.breakdown button:hover:enabled { color: var(--accent); background: var(--soft); }
+.goal-summary { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
+.goal-summary progress { width: 100%; height: 4px; border: 0; background: var(--soft); border-radius: 12px; overflow: hidden; accent-color: var(--accent); }
 progress::-webkit-progress-bar { background: var(--soft); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
-.goal-pill { justify-self: start; min-height: 44px; }
-.summary { grid-column: auto; display: flex; flex-direction: column; padding: clamp(16px, 2vw, 26px); }
+.goal-pill { justify-self: start; border-radius: 99px; padding: 3px 11px; font-size: var(--ui-meta); color: var(--accent); background: var(--soft); border-color: transparent; }
+.summary { grid-column: auto; display: flex; flex-direction: column; padding: clamp(14px, 1.5vw, 18px); }
 .summary .trend-head { gap: 3px; }
 .summary .trend-head .icon { border-radius: 50%; background: var(--soft); }
-.summary .trend-body { flex: 1; align-content: space-between; gap: 12px; }
-.summary .goal-summary { border: 0; padding: 0; }
-.axis,.goal-summary small { color:var(--muted); line-height:1.6 }
-.day-step { flex-wrap:wrap; gap:4px }
-.breakdown h3 { font-size:.92rem; margin:0 0 6px }
-.breakdown button { width:100%; border:0; justify-content:space-between; text-align:left; padding-inline:0 }
-.breakdown button span { overflow-wrap:anywhere }
-.breakdown button small { flex:none; color:var(--muted) }
-.breakdown button:hover:enabled { color:var(--accent); background:var(--soft) }
-.meter { flex-wrap:wrap }
-.trend-head, .trend-readout, .goal-summary { min-width:0 }
+.summary .trend-body { flex: 1; align-content: space-between; gap: 12px; margin-top: 4px; }
+.summary .meter { font-size: var(--summary-size); }
+.summary .goal-summary { border: 0; padding: 0; font-size: var(--ui-meta); }
+@media (max-width: 899px) {
+  .summary { padding-block: 8px 14px; }
+  .summary .trend-head .icon { background: transparent; margin-inline-end: -6px; }
+  .summary .trend-body { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 0; }
+  .summary .trend-body > p, .summary .goal-summary label { flex-basis: 100%; }
+  .summary .goal-summary { display: contents; }
+  .summary .goal-summary label, .summary progress { order: 1; }
+  .summary .goal-summary label { font-size: var(--ui-meta); }
+  .summary .goal-pill { margin-left: auto; }
+}
+@media (max-width: 740px), (pointer: coarse) {
+  .trend { --meter-size: clamp(1.625rem, 7vw, 1.75rem); --summary-size: 1.5rem; }
+  .periods button { padding-inline: 8px; }
+}
+@media (pointer: coarse) {
+  .periods button, .goal-pill { position: relative; }
+  .periods button::after, .goal-pill::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--control-height) - var(--hit-size)) / 2) 0;
+  }
+}
 </style>

@@ -33,9 +33,18 @@ defineEmits<{ open: []; return: [] }>()
   </div>
 </template>
 <style scoped>
-.speech-controls { display:grid; gap:14px; line-height:1.65 }
-.speech-controls label,.speech-controls select { width:100%; min-width:0 }
-.speech-bar { position:absolute; z-index:3; bottom:calc(100% + 8px); grid-row:3; display:flex; align-items:center; padding-inline:6px; background:var(--panel); border:1px solid var(--line); border-radius:18px; max-width:min(94%,480px); justify-self:center }
-.speech-bar .quiet, .speech-bar span { min-width:0; text-overflow:ellipsis; white-space:nowrap; display:block; overflow:hidden }
-.speech-bar .icon { flex:none }
+.speech-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; line-height: 1.55; }
+.speech-controls label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+.speech-controls label, .speech-controls button, .speech-controls p { margin: 0; }
+.speech-controls select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.speech-controls [role=alert] { color: var(--danger); }
+.speech-bar {
+  position: absolute; z-index: 3; bottom: calc(100% + 6px); grid-row: 3; grid-column: 1;
+  display: flex; align-items: center; justify-self: center; padding: 2px 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  max-width: min(94%, 420px); box-shadow: var(--reader-shadow);
+}
+.speech-bar .quiet, .speech-bar span { min-width: 0; text-overflow: ellipsis; white-space: nowrap; display: block; overflow: hidden; }
+.speech-bar .quiet { padding-inline: 6px; font-size: var(--ui-meta); }
+.speech-bar .icon { flex: none; }
 </style>
