@@ -50,4 +50,4 @@
 
 - `node scripts/smoke-sync.mjs` 使用隔离 Chromium、内置样书和两份内存 WebDAV 目录，覆盖 T04 与 T09。测试脚本会检查未授权目录的请求次数。
 - [桌面测试](../../scripts/smoke-desktop.mjs)、[迁移测试](../../scripts/smoke-migration.mjs)、[书摘测试](../../scripts/smoke-marks.mjs)和[Android 测试](../../scripts/smoke-android.sh)可用于扩展回归。
-- Android 宿主代码已对照本项目版本的 GeckoView 与 Android 37.1 类库独立编译，资源标识使用临时占位。完整 Gradle 构建受本机 SDK 许可状态限制。独立编译无法覆盖资源打包、原生消息传递、实际下载或签名安装。
+- 本机 Android SDK 许可状态限制了本地 Gradle 构建。远端流水线已完成三个架构调试包的构建与签名校验。在 API 35 模拟器上确认了原生消息双向握手、屏幕旋转、书架搜索标签和目标设置面板。真实文件分享、下载和正式签名升级仍需设备验收。

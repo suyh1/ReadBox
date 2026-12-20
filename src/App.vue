@@ -654,11 +654,14 @@ onUnmounted(() => {
       <button class="brand" aria-label="返回书房顶部" :title="view === 'home' ? '回到顶部' : '返回书房'" @click="navigate('home')">
         <span class="brand-mark"><BookOpen /></span><strong>ReadBox</strong>
       </button>
-      <nav class="destinations" aria-label="主导航">
-        <button v-for="item in destinations" :key="item.id" :aria-current="view === item.id ? 'page' : undefined" @click="navigate(item.id)">
-          <component :is="item.icon" /><span>{{ item.name }}</span>
-        </button>
-      </nav>
+      <!-- A fixed descendant of a scrolled-away header disappears from GeckoView's accessibility tree. -->
+      <Teleport to="body" :disabled="!compact">
+        <nav class="destinations" aria-label="主导航">
+          <button v-for="item in destinations" :key="item.id" :aria-current="view === item.id ? 'page' : undefined" @click="navigate(item.id)">
+            <component :is="item.icon" /><span>{{ item.name }}</span>
+          </button>
+        </nav>
+      </Teleport>
       <div class="rail-actions">
         <button class="sync-button" :class="{ attention: syncNeedsAttention, syncing }" data-panel="sync" aria-label="进度同步" aria-describedby="sync-overview" :title="syncSummary" @click="showShelfPanel('sync', $event.currentTarget as HTMLElement)"><Cloud /><span>进度同步<small id="sync-overview">{{ syncSummary }}</small></span></button>
         <button v-if="desktop" title="桌面设置" data-panel="settings" aria-label="桌面设置" :disabled="busy" @click="showShelfPanel('settings', $event.currentTarget as HTMLElement)"><Settings2 /><span>桌面设置</span></button>

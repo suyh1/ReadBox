@@ -108,6 +108,7 @@ adb shell input swipe "$((screen_w / 2))" "$((screen_h * 3 / 5))" "$((screen_w /
 wait_control '设置每日阅读目标' tap
 wait_control '保存目标'
 adb shell input keyevent KEYCODE_BACK
+# The toolbar must remain available to accessibility services below the fold.
 wait_control '书房' tap
 wait_control '开始试读' tap
 wait_control '窗边的一页'
@@ -115,11 +116,19 @@ check_edge_to_edge
 # Use real Gecko touch coordinates in both reading modes, including a cross-chapter turn.
 # The sample's footnote is in the lower part of the first page in immersive mode.
 tap_page() { adb shell input tap "$((screen_w * $1 / 100))" "$((screen_h / 3))"; }
+# A short chapter may still span two pages with the emulator's font metrics.
+# Only turn again if the new chapter did not appear after the first tap.
+turn_to() {
+  tap_page "$1"
+  adb shell uiautomator dump /sdcard/readbox-window.xml >/dev/null
+  if ! adb exec-out cat /sdcard/readbox-window.xml | grep -F "$2" >/dev/null; then
+    tap_page "$1"
+  fi
+  wait_control "$2"
+}
 wait_control '清晨，光从窗框的左侧落下来'
-tap_page 88
-wait_control '旧书里夹着一张很薄的车票'
-tap_page 12
-wait_control '清晨，光从窗框的左侧落下来'
+turn_to 88 '旧书里夹着一张很薄的车票'
+turn_to 12 '清晨，光从窗框的左侧落下来'
 tap_page 50
 wait_control '窗边的一页'
 # Gecko can report the chapter as the entire accessibility root. Tap the actual
